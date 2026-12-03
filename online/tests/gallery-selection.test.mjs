@@ -4,6 +4,8 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { createSelectionCsv, restoreSelection } from "../selection-csv.mjs";
+import { createStudioConnection } from "../studio-connection.mjs";
+import { relayErrorMessage } from "../relay-search.mjs";
 
 class Element {
   constructor() {
@@ -46,7 +48,7 @@ function surface() {
       unobserve() {} disconnect() {}
       intersect(target) { this.callback([{ target, isIntersecting: true }]); }
     },
-    createSelectionCsv, restoreSelection } };
+    createSelectionCsv, restoreSelection, createStudioConnection, relayErrorMessage } };
 }
 
 const galleryCode = (await readFile(new URL("../gallery.js", import.meta.url), "utf8")).replace(/^import [^\n]+;\r?\n/gm, "");

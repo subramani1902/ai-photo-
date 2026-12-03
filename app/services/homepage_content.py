@@ -195,13 +195,14 @@ class HomepageStore:
     def save(self, slot_id, fields, image, revision, uid):
         if slot_id not in SLOTS:
             raise HomepageError("Choose one of the four homepage photo positions.", 404)
-        image_path = None
+        image_path = image_file = None
         if image is not None:
             encoded = prepare_homepage_image(image)
             folder = RENDITION_ROOT
             folder.mkdir(parents=True, exist_ok=True)
             filename = uuid4().hex + ".webp"
-            (folder / filename).write_bytes(encoded)
+            image_file = folder / filename
+            image_file.write_bytes(encoded)
             image_path = "./assets/home/published/" + filename
 
         def update(state):
@@ -215,7 +216,14 @@ class HomepageStore:
             state["revision"] += 1
             state.update(updated_by=uid, updated_at=datetime.now(timezone.utc))
             return deepcopy(state)
-        return self.mutate(update)
+        try:
+            return self.mutate(update)
+        except Exception:
+            # A rejected/stale draft must not accumulate unused photo files.
+            # This is only the UUID rendition created by this request.
+            if image_file is not None:
+                image_file.unlink(missing_ok=True)
+            raise
 
     def begin_publish(self, revision, uid):
         def begin(state):

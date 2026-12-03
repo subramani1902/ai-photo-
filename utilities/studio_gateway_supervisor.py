@@ -56,11 +56,13 @@ def acquire_lock():
     import msvcrt
     STATE_ROOT.mkdir(exist_ok=True)
     stream = (STATE_ROOT / "studio-gateway-supervisor.lock").open("a+b")
-    stream.seek(0)
-    if not stream.read(1):
-        stream.write(b"0"); stream.flush()
-    stream.seek(0)
     try:
+        # Windows rejects even reads of another process's locked byte.
+        # Treat that as an existing supervisor rather than a startup failure.
+        stream.seek(0)
+        if not stream.read(1):
+            stream.write(b"0"); stream.flush()
+        stream.seek(0)
         msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError:
         stream.close()
@@ -77,7 +79,6 @@ def run(stop=None):
     executable = cloudflared_binary()
     session = requests.Session()
     gateway = tunnel = None
-    output_streams = []
     reference = None
     origin = None
     tick = 0
@@ -88,9 +89,12 @@ def run(stop=None):
         stdout = (STATE_ROOT / f"{label}-{stamp}.stdout.log").open("wb")
         stderr_path = STATE_ROOT / f"{label}-{stamp}.stderr.log"
         stderr = stderr_path.open("wb")
-        output_streams.extend([stdout, stderr])
-        process = subprocess.Popen(arguments, cwd=PROJECT_ROOT, stdout=stdout, stderr=stderr,
-                                   creationflags=CREATE_FLAGS)
+        try:
+            process = subprocess.Popen(arguments, cwd=PROJECT_ROOT, stdout=stdout, stderr=stderr,
+                                       creationflags=CREATE_FLAGS)
+        finally:
+            # The child keeps its inherited log handles; the supervisor need not retain them.
+            stdout.close(); stderr.close()
         LOG.info("Started %s", label)
         return process, stderr_path
 
@@ -121,16 +125,20 @@ def run(stop=None):
                     response = session.get(origin + "/health", timeout=(4, 8))
                     if response.status_code != 200 or response.json().get("status") != "healthy":
                         raise ValueError("Gateway not reachable through the tunnel")
-                    if reference is None:
-                        reference = get_firestore_client().document("website_runtime/photo_api")
-                    reference.set(connection_record(origin), timeout=10)
-                    public_failures = 0
-                except Exception as error:
+                except (requests.RequestException, ValueError) as error:
                     public_failures += 1
                     LOG.warning("Studio connection check interrupted (%s); retrying", type(error).__name__)
                     if public_failures >= 5 and tunnel.poll() is None:
                         tunnel.terminate()
                         tunnel.wait(timeout=15)
+                else:
+                    public_failures = 0
+                    try:
+                        if reference is None:
+                            reference = get_firestore_client().document("website_runtime/photo_api")
+                        reference.set(connection_record(origin), timeout=10)
+                    except Exception as error:
+                        LOG.warning("Connection metadata update interrupted (%s); retrying without restarting the tunnel", type(error).__name__)
             tick += 1
             stop.wait(15)
     except KeyboardInterrupt:
@@ -144,8 +152,6 @@ def run(stop=None):
                     process.wait(timeout=15)
                 except subprocess.TimeoutExpired:
                     process.kill()
-        for stream in output_streams:
-            stream.close()
         lease.close()
         session.close()
     return 0
@@ -155,7 +161,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Check local readiness without starting any service.")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    STATE_ROOT.mkdir(exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=[logging.StreamHandler(), logging.FileHandler(
+                            STATE_ROOT / "studio-supervisor.log", encoding="utf-8")])
     if args.check:
         cloudflared_binary()
         with requests.Session() as session:

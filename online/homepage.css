@@ -24,3 +24,14 @@
 .wedding-card .package-link { margin-top: auto; font-size: 13px; min-height: 44px; }
 .wedding-terms { color: #465445; font-size: 13px; line-height: 1.6; margin-bottom: 16px; white-space: pre-line; overflow-wrap: anywhere; }
 a.package-link { text-decoration: none; }
+
+.home-nav .event-sharing-nav { text-transform: uppercase; font-size: 10px; letter-spacing: .08em; }
+.services-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 30px; }
+.services-grid article { padding: 25px 0; border-top: 1px solid var(--line); }
+.services-grid article > span { color: var(--copper, #9d6c4b); font-size: 10px; }
+.services-grid h3 { font: 400 29px/1.2 var(--serif); margin: 16px 0 12px; }
+.services-grid p { font-size: 12px; line-height: 1.8; color: var(--muted); max-width: 270px; }
+.services-grid a { display: inline-block; font-size: 11px; text-decoration: none; margin-top: 18px; padding-block: 8px; }
+.services-grid a:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media(max-width:800px) { .home-nav { flex-wrap: wrap; column-gap: 25px; } .services-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; } }
+@media(max-width:450px) { .home-nav { column-gap: 18px; } .home-nav .event-sharing-nav { font-size: 9px; } .services-grid { grid-template-columns: 1fr; gap: 0; } }

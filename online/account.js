@@ -1,6 +1,5 @@
 import { createFirebaseClient } from "./firebase-client.js";
 import { createClientGallery } from "./client-event-gallery.js";
-import { trustedPhotoApiOrigin } from "./studio-packages.mjs";
 import { createStudioConnection } from "./studio-connection.mjs";
 
 const client = createFirebaseClient({ context: "client" });

@@ -62,9 +62,10 @@ preview.addEventListener("click", event => { if (event.target === preview) previ
 
 const form = $("#enquiry-form"), review = $("#enquiry-review"), status = $("#enquiry-status");
 const motion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-$("#packages").addEventListener("click", event => {
+for (const section of ["#packages", "#services"]) $(section).addEventListener("click", event => {
     const button = event.target.closest("[data-enquire]");
     if (!button) return;
+    event.preventDefault();
     $("#enquiry-package").value = button.dataset.enquire;
     form.hidden = false; review.hidden = true; status.textContent = "";
     $("#enquire").scrollIntoView({ behavior: motion(), block: "start" });

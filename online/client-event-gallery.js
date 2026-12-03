@@ -1,4 +1,5 @@
 import { createSelectionCsv } from "./selection-csv.mjs";
+import { createStudioConnection } from "./studio-connection.mjs";
 
 // All image requests carry a verified Firebase ID token; no tokens go in URLs.
 export function createClientGallery({ client, onClose, configuration } = {}) {
@@ -6,7 +7,7 @@ export function createClientGallery({ client, onClose, configuration } = {}) {
   const section = $("#client-gallery"), grid = $("#client-photos"), message = $("#client-gallery-message");
   const more = $("#client-load-more"), zip = $("#download-event-selection");
   const exportFavourites = $("#export-client-favourites");
-  let base, event, after = 0, category = "all", generation = 0, busy = false;
+  let base, connection, event, after = 0, category = "all", generation = 0, busy = false;
   let favouriteWrites = 0;
   const selected = new Map(), urls = new Set();
   let abort = new AbortController();
@@ -32,6 +33,7 @@ export function createClientGallery({ client, onClose, configuration } = {}) {
 
   async function request(path, options = {}, retry = true) {
     const token = await client.getIdToken();
+    if (connection) base = await connection.resolve(token);
     const response = await fetch(base + path, { ...options, signal: abort.signal,
       headers: { ...options.headers, Authorization: "Bearer " + token }, cache: "no-store", credentials: "omit" });
     if (response.status === 401 && retry) {
@@ -146,6 +148,7 @@ export function createClientGallery({ client, onClose, configuration } = {}) {
     const parsed = new URL(config.photoApiBaseUrl);
     if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) throw new Error("The gallery is temporarily unavailable.");
     base = parsed.origin;
+    connection = createStudioConnection({ configuration: config });
     resetPhotos();
     const details = await (await request("/api/firebase/events/" + encodeURIComponent(identifier))).json();
     event = details; category = "all";

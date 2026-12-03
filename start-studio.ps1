@@ -10,10 +10,10 @@ if ($InstallTask) {
     $studioUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $windowsShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $taskArguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Run' -f $PSCommandPath
-    $action = New-ScheduledTaskAction -Execute $windowsShell -Argument $taskArguments
+    $action = New-ScheduledTaskAction -Execute $windowsShell -Argument $taskArguments -WorkingDirectory $PSScriptRoot
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $studioUser
     $principal = New-ScheduledTaskPrincipal -UserId $studioUser -LogonType Interactive -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Recovers the authenticated studio gateway and temporary tunnel without changing photo indexing.' -Force | Out-Null
     Start-ScheduledTask -TaskName $taskName
     Write-Output 'Studio connection recovery is installed and started for this Windows account.'

@@ -1,7 +1,7 @@
 import { studio } from "./homepage-content.mjs";
 import { weddingPackages } from "./studio-packages.mjs";
 
-export const packageNames = Object.freeze(["Wedding & reception", "Pre-wedding", "Celebration", "Help me choose", ...Object.values(weddingPackages)]);
+export const packageNames = Object.freeze(["Wedding & reception", "Pre-wedding", "Celebration", "Baby & family", "Portrait", "Product & brand", "Help me choose", ...Object.values(weddingPackages)]);
 
 function line(value, maximum, label, required = false) {
   const result = String(value ?? "").replace(/\s+/gu, " ").trim();

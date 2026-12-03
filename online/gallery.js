@@ -1,4 +1,5 @@
 import { createSelectionCsv, restoreSelection } from "./selection-csv.mjs";
+import { relayErrorMessage } from "./relay-search.mjs";
 
 const RELAY = "https://dtfxnuxluuwvjdcyxmnc.supabase.co/functions/v1/relay";
 const $ = (selector) => document.querySelector(selector);
@@ -139,7 +140,7 @@ async function readResponse(response) {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new GalleryRequestError(
-      body.detail || "The gallery service is temporarily unavailable.",
+      relayErrorMessage(response.status, body.detail, "The gallery service is temporarily unavailable."),
       response.status,
       Number(response.headers.get("Retry-After")) || 0,
     );

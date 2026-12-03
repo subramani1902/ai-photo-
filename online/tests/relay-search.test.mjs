@@ -120,3 +120,17 @@ test("invalid credentials and non-idempotent selfie submissions are never retrie
     assert.equal(calls, 1);
   }
 });
+
+test("a restricted photo service stops immediately with a clear message and never retries a selfie", async () => {
+  for (const options of [{}, { method: "POST" }]) {
+    let calls = 0;
+    await assert.rejects(requestRelay("https://relay.example/guest/submit", options, {
+      async fetcher() {
+        calls++;
+        return Response.json({ message: "Storage quota exceeded" }, { status: 402 });
+      },
+      wait: async () => assert.fail("A service restriction cannot be retried away"),
+    }), error => error.status === 402 && /contact SM Photography/.test(error.message));
+    assert.equal(calls, 1);
+  }
+});

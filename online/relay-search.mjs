@@ -1,4 +1,9 @@
 // Keep the existing job token contract while showing each available result.
+export function relayErrorMessage(status, detail, fallback = "Unable to complete your request. Please try again.") {
+  if (status === 402) return "The event photo service is temporarily unavailable. Please contact SM Photography and try again later.";
+  return typeof detail === "string" && detail.trim() ? detail : fallback;
+}
+
 function pause(milliseconds, signal) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
@@ -33,7 +38,9 @@ export async function requestRelay(url, options = {}, { fetcher = fetch, wait = 
       continue;
     }
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.detail || "Unable to complete your request. Please try again.");
+    const error = new Error(relayErrorMessage(response.status, data.detail));
+    error.status = response.status;
+    throw error;
   }
 }
 
