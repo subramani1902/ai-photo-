@@ -1,6 +1,7 @@
 import { createFirebaseClient } from "./firebase-client.js";
 import { createClientGallery } from "./client-event-gallery.js";
 import { trustedPhotoApiOrigin } from "./studio-packages.mjs";
+import { createStudioConnection } from "./studio-connection.mjs";
 
 const client = createFirebaseClient({ context: "client" });
 const $ = selector => document.querySelector(selector);
@@ -18,9 +19,8 @@ async function showAdminTools(user) {
   if (!user?.emailVerified) return;
   try {
     const { default: config } = await import("./firebase-config.js");
-    const origin = trustedPhotoApiOrigin(config.photoApiBaseUrl);
-    if (!origin) return;
     const token = await client.getIdToken();
+    const origin = await createStudioConnection({ configuration: config }).resolve(token);
     const response = await fetch(origin + "/api/studio/access", {
       headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: AbortSignal.timeout(8000),
     });

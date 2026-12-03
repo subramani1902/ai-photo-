@@ -1,11 +1,33 @@
 rules_version = '2';
 
-// Phase 2 data model: no client-readable collections or client writes exist yet.
-// Metadata access is server-only through the Admin SDK and explicit API checks.
+// Assumed client-readable data model: website_runtime/photo_api contains only
+// api_origin (HTTPS trycloudflare origin), updated_at and expires_at (timestamps).
+// It contains no users, photos, permissions, credentials, or biometric data.
+// This exact document supports signed-in connection discovery; clients cannot
+// write it or list the collection. The Windows supervisor uses the Admin SDK.
+// All business/gallery metadata remains server-only with explicit API checks.
 // Original photos, face embeddings and FAISS indexes remain on the Windows PC.
 // Future relay/gallery schemas need specific rules before direct client access.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isValidStudioConnection() {
+      return resource.data.keys().hasAll(['api_origin', 'updated_at', 'expires_at'])
+        && resource.data.keys().hasOnly(['api_origin', 'updated_at', 'expires_at'])
+        && resource.data.api_origin is string
+        && resource.data.api_origin.matches('https://[a-z0-9-]+[.]trycloudflare[.]com')
+        && resource.data.updated_at is timestamp
+        && resource.data.expires_at is timestamp;
+    }
+
+    match /website_runtime/photo_api {
+      allow get: if isAuthenticated() && isValidStudioConnection();
+      allow list, create, update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

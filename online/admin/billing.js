@@ -264,7 +264,9 @@ export function createBillingManager(request) {
     }
   }
 
-  share.addEventListener("close", clearShare);
+  share.addEventListener("close", () => {
+    if (!share.open) clearShare();
+  });
   $("#copy-invoice-link").addEventListener("click", async () => {
     const version = shareGeneration;
     try {

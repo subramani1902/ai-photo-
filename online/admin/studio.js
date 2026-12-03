@@ -1,6 +1,7 @@
 import { createFirebaseClient } from "../firebase-client.js";
 import { createHomepageManager } from "../homepage-admin.js";
 import { trustedPhotoApiOrigin } from "../studio-packages.mjs";
+import { createStudioConnection } from "../studio-connection.mjs";
 import { createClientManager } from "./clients.js";
 import { createPackageManager } from "./packages.js";
 import { createBillingManager } from "./billing.js";
@@ -10,18 +11,30 @@ const client = createFirebaseClient({ context: "admin" });
 const form = $("#admin-sign-in-form"), login = $("#admin-login"), workspace = $("#studio-workspace");
 const email = $("#admin-email"), password = $("#admin-password"), loginMessage = $("#admin-login-message");
 const google = $("#admin-google-sign-in"), signOut = $("#admin-sign-out");
+const reconnect = $("#admin-reconnect");
 const nav = [...document.querySelectorAll("[data-panel]")];
 const studioPath = "/api/studio", homepagePath = "/api/firebase/homepage";
-let origin, generation = 0, active = false;
+let origin, connection, generation = 0, active = false, authenticating = false;
 
 async function request(path, options = {}) {
   const version = generation;
   const token = await client.getIdToken();
+  origin = await connection.resolve(token);
   if (version !== generation) throw new Error("Session ended.");
-  const response = await fetch(origin + path, { ...options, cache: "no-store",
+  const send = () => fetch(origin + path, { ...options, cache: "no-store",
     headers: { ...options.headers, Authorization: "Bearer " + token },
     signal: AbortSignal.timeout(options.body instanceof FormData ? 60000 : 20000),
-  }).catch(() => { throw new Error("The studio connection is temporarily unavailable."); });
+  });
+  let response;
+  try { response = await send(); }
+  catch {
+    const previous = origin;
+    connection.invalidate();
+    origin = await connection.resolve(token, { refresh: true });
+    // Retry reads only. A failed response must never automatically repeat a payment, save or publication.
+    if ((options.method || "GET") !== "GET" || origin === previous) throw new Error("The studio connection was interrupted. Use Connect again or Check status; your account is still signed in.");
+    response = await send().catch(() => { throw new Error("The studio connection is temporarily unavailable. Keep the studio computer online and try again."); });
+  }
   if (version !== generation) throw new Error("Session ended.");
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -56,11 +69,12 @@ function selectPanel(panel, bookingId) {
 }
 
 function setBusy(busy) {
-  for (const control of [email, password, form.querySelector('[type="submit"]'), google, signOut]) control.disabled = busy;
+  for (const control of [email, password, form.querySelector('[type="submit"]'), google, signOut, reconnect]) control.disabled = busy;
 }
 
 function reset(text) {
   generation++; active = false;
+  reconnect.hidden = true;
   workspace.hidden = true; login.hidden = false;
   for (const button of nav) {
     button.hidden = true;
@@ -71,7 +85,10 @@ function reset(text) {
 }
 
 async function authenticate(action) {
+  if (authenticating) return;
+  authenticating = true;
   setBusy(true);
+  reconnect.hidden = true;
   loginMessage.textContent = "Checking studio access…";
   try {
     await action();
@@ -83,11 +100,18 @@ async function authenticate(action) {
     workspace.hidden = false; login.hidden = true;
     selectPanel(access.studio ? "clients" : "homepage-manager");
   } catch (error) {
-    await client.signOut().catch(() => {});
-    loginMessage.textContent = ["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password"].includes(error.code)
-      ? "Check your email and password, or continue with Google."
-      : error.message || "Sign-in is temporarily unavailable.";
+    const user = await client.getCurrentUser().catch(() => null);
+    if (user?.emailVerified && !error.code?.startsWith("auth/") && ![401, 403].includes(error.status)) {
+      reconnect.hidden = false;
+      loginMessage.textContent = "You’re signed in. " + (error.message || "The studio connection is temporarily unavailable.");
+    } else {
+      await client.signOut().catch(() => {});
+      loginMessage.textContent = ["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password"].includes(error.code)
+        ? "Check your email and password, or continue with Google."
+        : error.message || "Sign-in is temporarily unavailable.";
+    }
   } finally {
+    authenticating = false;
     password.value = "";
     setBusy(false);
   }
@@ -98,6 +122,7 @@ form.addEventListener("submit", event => {
   authenticate(() => client.signInWithPassword(email.value.trim(), password.value));
 });
 google.addEventListener("click", () => authenticate(() => client.signInWithGoogle()));
+reconnect.addEventListener("click", () => { connection.invalidate(); authenticate(async () => {}); });
 signOut.addEventListener("click", async () => {
   if (Object.values(managers).some(manager => manager.isDirty()) && !window.confirm("Sign out and discard unsaved changes?")) return;
   setBusy(true);
@@ -120,6 +145,7 @@ try {
   const { default: config } = await import("../firebase-config.js");
   origin = trustedPhotoApiOrigin(config.photoApiBaseUrl);
   if (!config.enabled || !origin) throw new Error();
+  connection = createStudioConnection({ configuration: config });
   setBusy(false);
   loginMessage.textContent = "Sign in with your studio administrator account.";
 } catch {
