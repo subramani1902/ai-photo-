@@ -1,9 +1,10 @@
-// Connection metadata is readable only after Firebase sign-in. It grants no API permissions.
-import { trustedPhotoApiOrigin } from "./studio-packages.mjs";
+// Public connection metadata contains only an origin and freshness timestamps.
+// It grants no access to invoice, gallery, administrator or biometric data.
+import { trustedPhotoApiOrigin } from "./studio-origin.mjs";
 
 export class StudioConnectionError extends Error {}
 
-export function createStudioConnection({ configuration, request = fetch, now = Date.now } = {}) {
+export function createStudioConnection({ configuration, request = fetch, now = Date.now, publicMetadata = false } = {}) {
   let cached, validUntil = 0;
   const fallback = trustedPhotoApiOrigin(configuration?.photoApiBaseUrl);
   const project = configuration?.firebase?.projectId;
@@ -17,11 +18,11 @@ export function createStudioConnection({ configuration, request = fetch, now = D
         if (!fallback) throw offline();
         return fallback;
       }
-      if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) || !idToken) throw offline();
+      if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) || (!idToken && !publicMetadata)) throw offline();
       const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents/website_runtime/photo_api`;
       let response;
       try {
-        response = await request(url, { headers: { Authorization: "Bearer " + idToken }, cache: "no-store", signal: AbortSignal.timeout(8000) });
+        response = await request(url, { headers: idToken ? { Authorization: "Bearer " + idToken } : {}, cache: "no-store", signal: AbortSignal.timeout(8000) });
       } catch { throw offline(); }
       if (response.status === 404 && fallback) return fallback;
       if (!response.ok) throw offline();

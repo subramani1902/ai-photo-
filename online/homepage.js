@@ -13,7 +13,6 @@ for (const [selector, photo] of [["#hero-photo", hero], ["#detail-photo", detail
 }
 $("#hero-sample-label").hidden = !hero.sample;
 $("#sample-note").hidden = !portfolio.some(photo => photo.sample);
-$("#sample-credits").hidden = !portfolio.some(photo => photo.sample);
 $("#copyright-year").textContent = String(new Date().getFullYear());
 
 for (const photo of portfolio) {

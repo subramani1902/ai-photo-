@@ -53,6 +53,20 @@ test("legacy integrations keep their explicit HTTPS origin; missing identity nev
   assert.equal(await absent.resolve("token"), oldOrigin);
 });
 
+test("public package and invoice pages can discover only the public connection record without sending credentials", async () => {
+  let calls = 0;
+  const connection = createStudioConnection({ configuration, publicMetadata: true, now: () => now,
+    request: async (url, options) => {
+      calls++;
+      assert.equal(new URL(url).pathname.endsWith("/documents/website_runtime/photo_api"), true);
+      assert.equal(options.headers.Authorization, undefined);
+      return Response.json(record());
+    },
+  });
+  assert.equal(await connection.resolve(), newOrigin);
+  assert.equal(calls, 1);
+});
+
 const studioCode = (await readFile(new URL("../admin/studio.js", import.meta.url), "utf8"))
   .replace(/^import [^\n]+;\r?\n/gm, "")
   .replace('const { default: config } = await import("../firebase-config.js");', "const config = configuration;");

@@ -5,8 +5,13 @@ import vm from "node:vm";
 import { createEnquiryDraft } from "../enquiry.mjs";
 
 const redirect = await readFile(new URL("../legacy-photo-route.js", import.meta.url), "utf8");
+const homepage = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const fields = { name: "Test couple", phone: "+91 90000 00000", package: "Wedding & reception",
   location: "Chennai", date: "2027-02-21", notes: "Photography & film, please." };
+
+test("homepage does not show the sample photograph credits block", () => {
+  assert.doesNotMatch(homepage, /Sample photograph credits|Layout preview using sample images/);
+});
 
 test("existing event QR links retain query and fragment tokens when forwarding to the photo finder", () => {
   for (const suffix of ["?token=" + "a".repeat(64), "#token=" + "b".repeat(64),

@@ -3,17 +3,13 @@ rules_version = '2';
 // Assumed client-readable data model: website_runtime/photo_api contains only
 // api_origin (HTTPS trycloudflare origin), updated_at and expires_at (timestamps).
 // It contains no users, photos, permissions, credentials, or biometric data.
-// This exact document supports signed-in connection discovery; clients cannot
+// This exact document supports public connection discovery; clients cannot
 // write it or list the collection. The Windows supervisor uses the Admin SDK.
 // All business/gallery metadata remains server-only with explicit API checks.
 // Original photos, face embeddings and FAISS indexes remain on the Windows PC.
 // Future relay/gallery schemas need specific rules before direct client access.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-
     function isValidStudioConnection() {
       return resource.data.keys().hasAll(['api_origin', 'updated_at', 'expires_at'])
         && resource.data.keys().hasOnly(['api_origin', 'updated_at', 'expires_at'])
@@ -24,7 +20,9 @@ service cloud.firestore {
     }
 
     match /website_runtime/photo_api {
-      allow get: if isAuthenticated() && isValidStudioConnection();
+      // An API origin is already public in the website configuration. Invoice
+      // links and public packages need it before sign-in; API data stays protected.
+      allow get: if isValidStudioConnection();
       allow list, create, update, delete: if false;
     }
 

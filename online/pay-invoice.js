@@ -1,10 +1,11 @@
 import { formatRupees, trustedPhotoApiOrigin } from "./studio-packages.mjs";
 import { paymentTokenPattern, upiPaymentUrl } from "./invoice-payment.mjs";
+import { createStudioConnection } from "./studio-connection.mjs";
 
 const $ = selector => document.querySelector(selector);
 const token = window.location.hash.slice(1);
 const status = $("#payment-status"), refresh = $("#refresh-invoice"), pay = $("#pay-balance");
-let origin, timer, running = false, invoice;
+let origin, connection, timer, running = false, invoice;
 
 function clearDetails() {
   invoice = undefined;
@@ -19,10 +20,11 @@ function setAttempt() {
 }
 
 async function load() {
-  if (running || !origin) return;
+  if (running || !connection) return;
   running = refresh.disabled = true;
   clearTimeout(timer);
   try {
+    origin = await connection.resolve();
     const response = await fetch(origin + "/api/studio/invoice-payment", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
       cache: "no-store", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10_000),
@@ -82,6 +84,7 @@ if (!paymentTokenPattern.test(token)) {
     const { default: config } = await import("./firebase-config.js");
     origin = trustedPhotoApiOrigin(config.photoApiBaseUrl);
     if (!origin) throw new Error();
+    connection = createStudioConnection({ configuration: config, publicMetadata: true });
     refresh.hidden = false;
     await load();
   } catch {
