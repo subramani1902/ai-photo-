@@ -62,3 +62,26 @@ Screenshots are private local verification artifacts under `.phase2-deps/`: `pla
 Do not interpret this successful website/admin repair as a successful cloud migration or AI search. The Supabase quota restriction and unprovisioned cloud host remain the explicit blockers.
 
 The final read-only probe of the existing Supabase guest showcase could not connect while the project remained paused. The restore attempt separately returned 402 for the organization restriction. No temporary-object cleanup or Supabase schema change was performed.
+
+## Instagram homepage update — verified 4 December 2026
+
+The owner supplied the corrected public profile, `https://www.instagram.com/sm_photography_co/`. Four visible public profile previews replaced the four sample photographs, including the hero and inset photo. Profile and individual-post links now point to this account. These are optimized copies of public Instagram previews; higher-resolution replacements can be uploaded in the existing homepage editor.
+
+| Homepage photo | Public source |
+|---|---|
+| Traditions, beautifully remembered | https://www.instagram.com/p/De1KYdWD7Kj/ |
+| A quiet moment | https://www.instagram.com/reel/DbdDOvaP2Ky/ |
+| Tradition in every frame | https://www.instagram.com/p/DbsqqWajxuY/ |
+| Family milestones | https://www.instagram.com/p/DctsOi3PlCY/ |
+
+The four actual owner-authorized multipart uploads returned 200 through the existing private API. Published revision is **6**, with zero sample photos. The existing role documents were used; no role, password, customer, event or gallery permission was changed.
+
+Publication exposed a Windows newline conversion defect: the staged files differed from the bytes checked over HTTP. Staged HTML/JSON now explicitly use LF, with byte-level regression coverage. Approved photos are also retained under `online/assets/home/published/` so later ordinary deployments and fresh checkouts retain the published content and editor previews.
+
+Production is `dpl_GbQnmmzHPduS6MLKUjKoR6KRPiPU`, `https://ai-photo-k5fu-3fo7cttsh-smblog.vercel.app`, serving `https://sm-photo-studio.vercel.app/`. The preceding production was `dpl_8oiMgpwUHNgcW1nTBYZ9gLZMA1Y2`; recheck shared deployment state before any rollback. The live public manifest matched the approved configuration; all four public image responses matched their source bytes (184,708 bytes total). The live desktop browser loaded all six hero/portfolio image elements with nonzero natural widths and the corrected Instagram links.
+
+Final automated verification: **99 Python tests and 77 JavaScript tests passed**. The Python suite was rerun after the newline fix and final publication. A further Instagram-specific mobile/editor browser check could not be completed because the browser became unavailable; the earlier responsive-layout checks above predate this photo replacement.
+
+The final connection check also found an unavailable temporary tunnel. Relaunching the existing recovery service restored it. Local and tunneled health returned 200, the runtime connection record was fresh, owner homepage administration returned 200, and unsigned administration returned 401. All four authenticated previews returned 200, matched the published bytes, used `private, no-store`, and allowed only the configured frontend origin in the tested CORS responses. No additional photo or test content was saved during that final verification.
+
+This homepage publication does not restore the paused Supabase photo relay. Its narrowly authorized cleanup remains blocked with **zero objects deleted**, as recorded in `supabase-cleanup-status-2026-12-03.md`. No paid services were enabled.

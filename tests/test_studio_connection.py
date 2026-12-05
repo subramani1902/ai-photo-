@@ -29,21 +29,27 @@ class StudioConnectionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 supervisor.connection_record(origin, now)
 
-    def test_supervisor_reuses_a_healthy_gateway_and_publishes_a_new_tunnel_address(self):
+    def test_supervisor_reuses_the_gateway_and_retries_a_new_tunnel_before_publishing(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            process, session, reference, stop = Mock(), Mock(), Mock(), Event()
+            process, session, reference = Mock(), Mock(), Mock()
+            stop = Mock(wraps=Event())
+            stop.wait.return_value = False
             process.poll.return_value = None
-            session.get.return_value.status_code = 200
-            session.get.return_value.json.return_value = {"status": "healthy"}
+            health = Mock(status_code=200)
+            health.json.return_value = {"status": "healthy"}
+            session.get.side_effect = [supervisor.requests.ConnectionError(), health]
+
             def spawn(arguments, **kwargs):
                 self.assertIn("8010", " ".join(arguments))
                 self.assertNotIn("8000", " ".join(arguments))
                 kwargs["stderr"].write(b"Tunnel: https://test-studio.trycloudflare.com\n")
                 kwargs["stderr"].flush()
                 return process
+
             def publish(*args, **kwargs):
                 stop.set()
+
             reference.set.side_effect = publish
             firestore = Mock()
             firestore.document.return_value = reference
@@ -53,11 +59,19 @@ class StudioConnectionTests(unittest.TestCase):
                     patch.object(supervisor, "gateway_healthy", return_value=True), \
                     patch.object(supervisor.requests, "Session", return_value=session), \
                     patch.object(supervisor.subprocess, "Popen", side_effect=spawn) as popen, \
-                    patch.object(supervisor, "get_firestore_client", return_value=firestore):
+                    patch.object(supervisor, "get_firestore_client", return_value=firestore), \
+                    self.assertLogs(supervisor.LOG, level="INFO") as logs:
                 self.assertEqual(supervisor.run(stop), 0)
             popen.assert_called_once()
+            self.assertEqual(stop.wait.call_args_list[0].args, (5,))
             firestore.document.assert_called_once_with("website_runtime/photo_api")
+            reference.set.assert_called_once()
+            self.assertEqual(session.get.call_count, 2)
             self.assertEqual(reference.set.call_args.args[0]["api_origin"], "https://test-studio.trycloudflare.com")
+            self.assertEqual(
+                logs.records[-1].getMessage(),
+                "Studio connection is live: https://test-studio.trycloudflare.com",
+            )
             process.terminate.assert_called_once()
 
 

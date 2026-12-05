@@ -112,11 +112,12 @@ def run(stop=None):
                 origin = None
                 tick = 0
                 public_failures = 0
+                published = False
             if origin is None:
                 matches = TUNNEL_URL.findall(tunnel_log.read_text(encoding="utf-8", errors="replace"))
                 if matches:
                     origin = matches[-1]
-                    LOG.info("A new studio connection is available: %s", origin)
+                    LOG.info("Cloudflare assigned a Studio tunnel URL: %s", origin)
                 else:
                     stop.wait(2)
                     continue
@@ -127,6 +128,11 @@ def run(stop=None):
                         raise ValueError("Gateway not reachable through the tunnel")
                 except (requests.RequestException, ValueError) as error:
                     public_failures += 1
+                    if tick == 0 and public_failures == 1:
+                        # Cloudflare can announce the URL before the tunnel is ready.
+                        LOG.info("Studio tunnel is still starting (%s); retrying in 5 seconds", type(error).__name__)
+                        stop.wait(5)
+                        continue
                     LOG.warning("Studio connection check interrupted (%s); retrying", type(error).__name__)
                     if public_failures >= 5 and tunnel.poll() is None:
                         tunnel.terminate()
@@ -139,6 +145,10 @@ def run(stop=None):
                         reference.set(connection_record(origin), timeout=10)
                     except Exception as error:
                         LOG.warning("Connection metadata update interrupted (%s); retrying without restarting the tunnel", type(error).__name__)
+                    else:
+                        if not published:
+                            published = True
+                            LOG.info("Studio connection is live: %s", origin)
             tick += 1
             stop.wait(15)
     except KeyboardInterrupt:

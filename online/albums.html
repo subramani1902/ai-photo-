@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6f3ec">
+  <meta name="description" content="Explore traditional photography albums and event stories by SM Photography, Chennai.">
+  <title>Traditional albums · SM Photography</title>
+  <link rel="icon" href="./favicon.webp" type="image/webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./homepage.css">
+  <link rel="stylesheet" href="./albums.css">
+  <script type="module" src="./albums.js"></script>
+</head>
+<body class="albums-page">
+  <a class="skip-link" href="#main">Skip to albums</a>
+  <header class="home-header">
+    <a class="home-brand" href="./" aria-label="SM Photography home"><img src="./favicon.webp" alt="" width="46" height="46"><span>SM Photography<small>STORIES WORTH KEEPING</small></span></a>
+    <nav class="home-nav" aria-label="Main navigation"><a href="./#our-work">Our work</a><a href="./albums.html" aria-current="page">Albums</a><a href="./#packages">Packages</a><a href="./find-photos.html">Find event photos</a></nav>
+    <a class="header-enquire" href="./#enquire">Let’s talk</a>
+  </header>
+  <main id="main" class="section-width album-main">
+    <section class="album-intro" aria-labelledby="albums-title">
+      <div><p class="eyebrow">THE ALBUM COLLECTION</p><h1 id="albums-title">Your story.<br><em>Page by page.</em></h1><p class="album-intro-copy">The rituals, the laughter, the people. Explore our traditional albums and relive a celebration from its first frame to its last.</p><a class="text-link" href="./find-photos.html">Looking for your individual event photos?</a></div>
+      <div class="album-book-art" aria-hidden="true"><div class="album-book-spine"></div><div class="album-book-cover"><span>SM PHOTOGRAPHY</span><b>Stories<br>we keep.</b><span>TRADITIONAL ALBUMS</span></div></div>
+    </section>
+    <section class="album-collection" aria-labelledby="collection-title">
+      <div class="album-section-heading"><div><p class="eyebrow">CELEBRATIONS, COLLECTED</p><h2 id="collection-title">Open a <em>memory.</em></h2></div><p id="album-count" class="album-count" aria-live="polite"></p></div>
+      <form class="album-toolbar" id="album-filters" role="search">
+        <label>Find an event<input id="album-query" type="search" maxlength="100" placeholder="Search album or event name" autocomplete="off"></label>
+        <label>Occasion<select id="album-category"><option value="all">All occasions</option><option value="traditional">Traditional</option><option value="wedding">Wedding</option><option value="reception">Reception</option><option value="engagement">Engagement</option><option value="celebration">Celebrations</option><option value="other">Other events</option></select></label>
+      </form>
+      <p id="album-status" class="album-status" role="status">Opening the album collection…</p>
+      <button id="reload-albums" class="album-secondary" type="button" hidden>Try again</button>
+      <div class="album-grid" id="album-grid"></div>
+      <div id="album-empty" class="album-empty" hidden><span aria-hidden="true">✧</span><h3>Every story deserves an album.</h3><p>Our album collection will appear here as new stories are shared.</p><a href="./#enquire" class="album-secondary">Enquire about your album</a></div>
+      <p id="album-no-results" class="album-status" hidden>No albums match your search. Try another event name or occasion.</p>
+      <button id="more-albums" class="album-secondary album-more" type="button" hidden>Show more albums</button>
+      <noscript><p>Please enable JavaScript to browse the album collection, or <a href="./#enquire">contact the studio</a> for your album link.</p></noscript>
+    </section>
+    <section class="album-contact"><div><p class="eyebrow">YOUR NEXT CHAPTER</p><h2>A day to remember.<br><em>An album to return to.</em></h2></div><a class="button button-dark" href="./#enquire">Plan your album</a></section>
+  </main>
+  <footer class="album-footer section-width"><a href="./">SM Photography · Chennai</a><nav aria-label="More from the studio"><a href="./find-photos.html">Find event photos</a><a href="./account.html">Client account</a><a href="./gallery.html">Private gallery</a><a href="https://www.instagram.com/sm_photography_co/" target="_blank" rel="noopener noreferrer">Instagram</a></nav></footer>
+  <dialog id="album-reader" class="album-reader" aria-labelledby="reader-title">
+    <div class="album-reader-header"><div><p id="reader-event"></p><h2 id="reader-title"></h2></div><div class="album-reader-actions"><a id="reader-external" class="album-secondary" target="_blank" rel="noopener noreferrer">Open in new tab</a><button id="close-album" class="album-secondary" type="button" aria-label="Close album">Close</button></div></div>
+    <p class="album-reader-help">Use the album’s controls to turn the pages. If it doesn’t appear here, choose Open in new tab.</p>
+    <div id="album-frame-container" class="album-frame-container"></div>
+  </dialog>
+</body>
+</html>
