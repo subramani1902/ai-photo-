@@ -9,11 +9,11 @@ rules_version = '2';
 // Original photos, face embeddings and FAISS indexes remain on the Windows PC.
 // Future relay/gallery schemas need specific rules before direct client access.
 // website_public/albums is the owner's explicitly approved public showcase:
-// schema_version=1, revision>0, updated_at timestamp, albums list (max 200).
-// Each entry has id, title, event_name, category, event_date, description,
-// album_url and cover_url; the authenticated server validates every entry and
-// projects only published snapshots. Drafts and admin metadata stay separately
-// in website_content/albums, which clients cannot read or write.
+// schema_version=2, revision>0, updated_at timestamp, albums list (max 200).
+// Entries contain id, title, event_name, category, event_date, description and
+// has_cover only. No passwords, share keys, customer names, file URLs or drafts.
+// Private native album state and files stay outside the website on the studio
+// computer. The server checks current publication on every protected asset read.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isValidStudioConnection() {
@@ -35,7 +35,7 @@ service cloud.firestore {
     function isValidAlbumShowcase() {
       return resource.data.keys().hasAll(['schema_version', 'revision', 'albums', 'updated_at'])
         && resource.data.keys().hasOnly(['schema_version', 'revision', 'albums', 'updated_at'])
-        && resource.data.schema_version == 1
+        && resource.data.schema_version == 2
         && resource.data.revision is int && resource.data.revision > 0
         && resource.data.albums is list && resource.data.albums.size() <= 200
         && resource.data.updated_at is timestamp;

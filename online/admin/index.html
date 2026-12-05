@@ -182,11 +182,12 @@
 
       <section id="album-manager" class="studio-panel" aria-labelledby="album-manager-title" hidden>
         <div class="studio-heading"><h2 id="album-manager-title">Traditional albums</h2><div class="studio-form-actions"><a href="../albums.html" class="selection-button" target="_blank" rel="noopener noreferrer">View Albums page</a><button id="add-album" class="primary studio-action" type="button" disabled>Add album</button></div></div>
-        <p class="studio-hint">Add links for different events. Save a private draft, then publish the albums you want everyone to see.</p>
+        <p class="studio-hint">Create a private wedding flipbook from SmartAlbums JPEG pages, spreads or a PDF. Publish when ready, then share a private link or choose a public showcase.</p>
         <p id="album-admin-message" class="account-message" role="status"></p>
         <div class="studio-layout">
           <section class="studio-card studio-directory" aria-label="Album directory">
             <div class="studio-search"><label>Find an album<input id="album-admin-query" type="search" maxlength="100" placeholder="Album or event name"></label></div>
+            <label class="album-control-check"><input id="album-show-trash" type="checkbox">Show deleted albums</label>
             <p id="album-admin-count" class="studio-hint"></p><ul id="album-admin-list" class="album-admin-list"></ul>
             <p id="album-admin-empty" class="studio-hint" hidden>No albums yet. Choose Add album to create your first one.</p>
             <p id="album-admin-no-results" class="studio-hint" hidden>No matching albums.</p>
@@ -196,16 +197,30 @@
             <h3 id="album-editor-title">New album</h3>
             <label>Album title<input name="title" maxlength="100" required placeholder="For example, a wedding story"></label>
             <label>Event name<input name="event_name" maxlength="100" required placeholder="Name of the celebration"></label>
+            <label>Customer names<input name="customer_names" maxlength="150" placeholder="Names shown inside the private album"></label>
             <div class="studio-fields"><label>Occasion<select name="category"><option value="traditional">Traditional</option><option value="wedding">Wedding</option><option value="reception">Reception</option><option value="engagement">Engagement</option><option value="celebration">Celebrations</option><option value="other">Other events</option></select></label><label>Event date (optional)<input name="event_date" type="date"></label></div>
-            <label>Album viewing link<input name="album_url" type="url" maxlength="1500" inputmode="url" placeholder="https://" required></label>
-            <p class="studio-hint">Use the album provider’s public viewing link. Keep editing links, private client galleries and passwords out of this field.</p>
-            <label>Cover image link (optional)<input name="cover_url" type="url" maxlength="1500" inputmode="url" placeholder="https://"></label>
-            <p class="studio-hint">Use a public HTTPS image link, or leave blank for a simple album cover.</p>
+            <div class="studio-fields"><label>Upload format<select name="source_layout"><option value="spreads">Completed spreads (such as 12×36)</option><option value="pages">Individual album pages</option></select></label><label>Viewer layout<select name="display_mode"><option value="auto">Automatic: desktop spreads, mobile pages</option><option value="single">Single page</option><option value="double">Double-page spread</option></select></label></div>
+            <p class="studio-hint">Completed spreads are divided at their exact centre for page turns. Both halves are retained without stretching. Layout applies to new uploads.</p>
             <label>Short description (optional)<textarea name="description" rows="3" maxlength="400"></textarea></label>
+            <label class="album-control-check"><input name="private" type="checkbox" checked>Private album — require its unique sharing link</label>
+            <label class="album-control-check"><input name="allow_download" type="checkbox">Allow customers to download the uploaded PDF</label>
+            <label>Access expires on (optional)<input name="expires_on" type="date"></label>
+            <div class="studio-fields"><label>Album password<select name="password_action" id="album-password-action"><option value="keep">Keep current password setting</option><option value="set">Set a password</option><option value="remove">Remove password</option></select></label><label id="album-new-password-label" hidden>New album password<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128"></label></div>
+            <p id="album-password-status" class="studio-hint"></p>
             <p id="album-draft-status" class="studio-hint"></p>
-            <div class="studio-form-actions"><button type="submit" class="primary studio-action">Save draft</button><a id="album-source-preview" class="selection-button" target="_blank" rel="noopener noreferrer" hidden>Preview saved link</a></div>
-            <div class="album-publish-controls"><label class="album-public-confirm"><input id="album-confirm-public" type="checkbox">I have permission to share this album publicly. Anyone will be able to open its link.</label><div class="studio-form-actions"><button id="publish-album" class="primary studio-action" type="button" disabled>Publish album</button><button id="unpublish-album" class="selection-button" type="button" hidden>Unpublish</button></div><p class="studio-hint">Save draft changes before publishing. Unpublishing removes the listing; the original album stays with its provider.</p></div>
+            <div class="studio-form-actions"><button type="submit" class="primary studio-action">Save album settings</button><a id="album-source-preview" class="selection-button" target="_blank" rel="noopener noreferrer" hidden>Preview flipbook</a></div>
+            <div class="album-publish-controls"><label id="album-public-confirm-label" class="album-public-confirm" hidden><input id="album-confirm-public" type="checkbox">I have permission to display this album publicly on the Albums page.</label><div class="studio-form-actions"><button id="publish-album" class="primary studio-action" type="button" disabled>Publish album</button><button id="unpublish-album" class="selection-button" type="button" hidden>Unpublish</button></div><p class="studio-hint">Saved changes stay in draft until published. Unpublishing immediately blocks album access.</p></div>
           </form>
+          <section id="album-upload-panel" class="studio-card studio-form album-upload-panel" aria-label="Album pages and sharing" hidden>
+            <h3>Album pages</h3><p class="studio-hint">JPEG, PNG or WebP: up to 40 MB each. PDF: up to 80 MB. PDF.js prepares one page at a time inside your browser. Up to 500 physical pages per album.</p>
+            <div class="studio-fields"><label>Upload JPEG pages or spreads<input id="album-images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><label>Import a PDF<input id="album-pdf" type="file" accept="application/pdf,.pdf"></label><label>Upload cover image<input id="album-cover-file" type="file" accept="image/jpeg,image/png,image/webp"></label></div>
+            <p id="album-upload-status" class="studio-hint" role="status"></p><progress id="album-upload-progress" value="0" max="100" hidden></progress><button id="album-stop-import" class="selection-button" type="button" hidden>Stop after current page</button>
+            <div id="album-cover-preview" class="album-cover-preview"></div><div id="album-pages-grid" class="album-pages-grid" aria-label="Reorder album pages"></div>
+            <div class="studio-form-actions"><button id="save-album-order" type="button" class="primary studio-action" disabled>Save page order</button><button id="generate-album-link" type="button" class="selection-button">Generate private sharing link</button><button id="delete-album" type="button" class="selection-button">Move album to trash</button><button id="restore-album" type="button" class="selection-button" hidden>Restore as draft</button></div>
+            <p class="studio-hint">Drag pages to reorder, or use the Up and Down buttons. Deleted albums stay recoverable; their private files are retained.</p>
+            <div id="album-share-panel" hidden><label>Private album link<input id="album-share-url" type="text" readonly></label><button id="copy-album-link" class="selection-button" type="button">Copy link</button><p class="studio-hint">The link works after publishing. Generating another link revokes the previous one. Share the album password separately.</p></div>
+            <button id="sync-album-showcase" class="selection-button" type="button" hidden>Refresh public album listing</button>
+          </section>
         </div>
       </section>
 

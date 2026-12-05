@@ -30,6 +30,12 @@ PUBLIC_FILES = (
     "albums.html", "albums.css", "albums.js", "albums-content.mjs", "admin/albums.js",
 )
 SAMPLE_FILES = ("sample-bride.webp", "sample-wedding.webp", "sample-celebration.webp", "sample-together.webp", "credits.json")
+ALBUM_VENDOR_MANIFEST = PROJECT_ROOT / "online/vendor/album-vendor.json"
+if ALBUM_VENDOR_MANIFEST.is_file():
+    vendor_files = json.loads(ALBUM_VENDOR_MANIFEST.read_text(encoding="utf-8"))["files"]
+    if any(not re.fullmatch(r"vendor/(?:page-flip|pdfjs)/[A-Za-z0-9_./-]+", name) or ".." in name.split("/") for name in vendor_files):
+        raise ValueError("Invalid public album vendor manifest")
+    PUBLIC_FILES += ("album.html", "flipbook.css", "flipbook.js", "flipbook-core.mjs", "vendor/album-vendor.json", *vendor_files)
 LOG = logging.getLogger(__name__)
 
 

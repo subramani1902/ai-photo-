@@ -1,164 +1,336 @@
-"""Draft album links and an explicitly published, public-only showcase."""
+"""Native private flipbooks; isolated SQLite metadata and approved Firestore showcase."""
 
+from contextlib import contextmanager
 from copy import deepcopy
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time as daytime, timedelta, timezone
+import hashlib
+import hmac
 import json
-import re
-from urllib.parse import unquote, urlsplit
+import secrets
+import sqlite3
+import time
 from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
 
 from app.core.firebase import get_firestore_client
+from app.services.album_media import AlbumError, AlbumMedia, AlbumTokens, identifier
 from app.services.homepage_content import has_website_permission
 
-MAX_ALBUMS = 200
+MAX_ALBUMS, MAX_PAGES = 200, 500
 CATEGORIES = {"traditional", "wedding", "reception", "engagement", "celebration", "other"}
-ALBUM_ID = re.compile(r"^[a-f0-9]{32}$")
+SETTINGS = ("title", "customer_names", "event_name", "category", "event_date", "description", "display_mode", "source_layout", "private", "allow_download", "expires_on")
+PASSWORDS = PasswordHasher()
 
 
-class AlbumError(ValueError):
-    def __init__(self, message, status=422):
-        super().__init__(message)
-        self.status = status
-
-
-def public_link(value, *, cover=False):
-    if not isinstance(value, str) or len(value) > 1500:
-        raise AlbumError("Use an HTTPS album or cover link up to 1,500 characters.")
-    value = value.strip()
-    if cover and not value:
-        return value
-    if (not value or any(c.isspace() for c in value)
-            or any(ord(c) < 32 or ord(c) == 127 or c == "\\" for c in unquote(value))):
-        raise AlbumError("Use a valid public HTTPS link.")
-    try:
-        parsed = urlsplit(value)
-        host = (parsed.hostname or "").lower().rstrip(".")
-        if (parsed.scheme != "https" or not host or parsed.username is not None
-                or parsed.password is not None or parsed.port not in {None, 443}):
-            raise ValueError()
-        if (len(host) > 253 or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}", host)
-                or host.endswith((".localhost", ".local", ".internal", ".lan", ".test", ".invalid"))):
-            raise ValueError()
-    except (ValueError, UnicodeError):
-        raise AlbumError("Use a public HTTPS link without a login or custom port in the URL.") from None
-    return value
-
-
-def clean_album(value):
-    def text(key, maximum, required=False):
+def clean_settings(value):
+    result = {}
+    for key, maximum, required in (("title", 100, True), ("customer_names", 150, False), ("event_name", 100, True), ("description", 400, False)):
         field = value.get(key, "")
-        if (not isinstance(field, str) or len(field) > maximum
-                or any(ord(c) < 32 or ord(c) == 127 for c in field)
-                or (required and not field.strip())):
-            raise AlbumError("Enter an album title, event name and description within the displayed limits.")
-        return field.strip()
-    result = {"title": text("title", 100, True), "event_name": text("event_name", 100, True),
-              "description": text("description", 400), "category": value.get("category", "traditional"),
-              "event_date": value.get("event_date", "")}
-    if not isinstance(result["category"], str) or result["category"] not in CATEGORIES:
-        raise AlbumError("Choose one of the displayed album categories.")
-    event_date = result["event_date"]
-    if not isinstance(event_date, str) or (event_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", event_date)):
-        raise AlbumError("Choose a valid event date.")
-    if event_date:
+        if (not isinstance(field, str) or len(field) > maximum or (required and not field.strip())
+                or any(ord(c) < 32 and c not in "\n\r\t" for c in field)):
+            raise AlbumError("Check the album title, customer names, event and description limits.")
+        result[key] = field.strip()
+    for key, default, choices in (("category", "traditional", CATEGORIES), ("display_mode", "auto", {"auto", "single", "double"}), ("source_layout", "spreads", {"spreads", "pages"})):
+        result[key] = value.get(key, default)
+        if not isinstance(result[key], str) or result[key] not in choices:
+            raise AlbumError("Choose one of the displayed album layout options.")
+    for key in ("event_date", "expires_on"):
+        result[key] = value.get(key, "")
         try:
-            date.fromisoformat(event_date)
+            if not isinstance(result[key], str) or len(result[key]) not in {0, 10}:
+                raise ValueError()
+            if result[key] and date.fromisoformat(result[key]).isoformat() != result[key]:
+                raise ValueError()
         except ValueError:
-            raise AlbumError("Choose a valid event date.") from None
-    result["album_url"] = public_link(value.get("album_url", ""))
-    result["cover_url"] = public_link(value.get("cover_url", ""), cover=True)
+            raise AlbumError("Choose a valid event or expiry date.") from None
+    for key, default in (("private", True), ("allow_download", False)):
+        result[key] = value.get(key, default)
+        if type(result[key]) is not bool:
+            raise AlbumError("Choose valid album privacy and download settings.")
     return result
 
 
-def initial_state():
-    return {"revision": 1, "albums": []}
+def expired(settings, now=None):
+    if not settings.get("expires_on"):
+        return False
+    end = datetime.combine(date.fromisoformat(settings["expires_on"]) + timedelta(days=1), daytime.min, ZoneInfo("Asia/Kolkata"))
+    return (now or datetime.now(timezone.utc)) >= end
 
 
-def public_catalogue(state, now=None):
-    albums = []
-    for record in state["albums"]:
-        if record.get("published") is not None:
-            albums.append({"id": record["id"], **clean_album(record["published"])})
-    return {"schema_version": 1, "revision": state["revision"], "albums": albums,
-            "updated_at": now or datetime.now(timezone.utc)}
+def safe_page(page):
+    return {key: page[key] for key in ("id", "width", "height", "name")}
 
 
-def admin_state(state):
-    return {"revision": state["revision"], "albums": [
-        {"id": record["id"], **record["draft"], "is_published": record.get("published") is not None,
-         "has_changes": record["draft"] != record.get("published")}
-        for record in state["albums"]]}
+def admin_album(doc):
+    draft = doc["draft"]
+    return {"id": doc["id"], "revision": doc["revision"], "settings": {key: draft[key] for key in SETTINGS},
+            "password_protected": bool(draft.get("password_hash")), "pages": [safe_page(page) for page in draft["pages"]],
+            "cover": safe_page(draft["cover"]) if draft.get("cover") else None, "has_pdf": bool(draft.get("pdf_id")),
+            "published": doc.get("published") is not None, "has_changes": draft != doc.get("published"),
+            "share_active": bool(doc.get("share_hash")), "deleted": bool(doc.get("deleted_at")),
+            "public_sync_pending": doc.get("public_sync_pending", False)}
 
 
 class AlbumStore:
-    def __init__(self, client=None):
-        self.client = client or get_firestore_client()
-        self.reference = self.client.document("website_content/albums")
-        self.public_reference = self.client.document("website_public/albums")
+    def __init__(self, client=None, media=None, tokens=None):
+        self.client = client
+        self.media = media or AlbumMedia()
+        self.tokens = tokens or AlbumTokens()
+        self.database = self.media.root / "catalogue.sqlite3"
+        with self.connection() as connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS native_albums (id TEXT PRIMARY KEY, document TEXT NOT NULL)")
+
+    def firestore(self):
+        if self.client is None:
+            self.client = get_firestore_client()
+        return self.client
 
     def authorize(self, principal):
-        if not has_website_permission(self.client, principal, "website_homepage_admins", "manage_homepage"):
+        if not has_website_permission(self.firestore(), principal, "website_homepage_admins", "manage_homepage"):
             raise AlbumError("This account cannot manage the studio albums.", 403)
 
-    def read(self):
-        snapshot = self.reference.get(timeout=10)
-        return snapshot.to_dict() if snapshot.exists else initial_state()
+    def reply(self, doc, **extra):
+        result = {"album": admin_album(doc), **extra}
+        if not doc.get("deleted_at") and doc["draft"]["pages"]:
+            result["preview_session"] = self.manifest(doc, preview=True)["session"]
+        return result
 
-    def mutate(self, revision, action):
-        from google.cloud import firestore
+    @contextmanager
+    def connection(self):
+        connection = sqlite3.connect(self.database, timeout=15, isolation_level=None)
+        try:
+            connection.execute("PRAGMA journal_mode=WAL")
+            yield connection
+        finally:
+            connection.close()
 
-        @firestore.transactional
-        def apply(transaction):
-            snapshot = self.reference.get(transaction=transaction)
-            state = snapshot.to_dict() if snapshot.exists else initial_state()
-            if type(revision) is not int or state["revision"] != revision:
-                raise AlbumError("Albums changed in another tab. Check status before saving again.", 409)
-            now = datetime.now(timezone.utc)
-            window = state.get("changes", {})
-            if not window or (now - window["started_at"]).total_seconds() >= 60:
-                window = {"started_at": now, "count": 0}
-            if window["count"] >= 30:
-                raise AlbumError("Too many album changes. Wait a minute before trying again.", 429)
-            action(state)
-            state["revision"] += 1
-            window["count"] += 1
-            state.update(changes=window, updated_at=now)
-            # Leave headroom below Firestore's document limit, including draft and live copies.
-            if len(json.dumps(state, default=str, ensure_ascii=False).encode("utf-8")) > 750_000:
-                raise AlbumError("The album collection is full. Shorten long descriptions or links.")
-            transaction.set(self.reference, state)
-            transaction.set(self.public_reference, public_catalogue(state, now))
-            return admin_state(state)
+    def read(self, album_id, *, include_deleted=False, connection=None):
+        identifier(album_id)
+        if connection is None:
+            with self.connection() as current:
+                return self.read(album_id, include_deleted=include_deleted, connection=current)
+        row = connection.execute("SELECT document FROM native_albums WHERE id = ?", (album_id,)).fetchone()
+        if row is None:
+            raise AlbumError("Album unavailable.", 404)
+        doc = json.loads(row[0])
+        if doc.get("deleted_at") and not include_deleted:
+            raise AlbumError("Album unavailable.", 404)
+        return doc
 
-        return apply(self.client.transaction())
+    def list(self):
+        with self.connection() as connection:
+            records = [json.loads(row[0]) for row in connection.execute("SELECT document FROM native_albums")]
+        return {"albums": [{"id": doc["id"], "revision": doc["revision"], "title": doc["draft"]["title"],
+                            "event_name": doc["draft"]["event_name"], "page_count": len(doc["draft"]["pages"]),
+                            "published": doc.get("published") is not None, "private": doc["draft"]["private"],
+                            "deleted": bool(doc.get("deleted_at"))} for doc in records],
+                "limits": {"albums": MAX_ALBUMS, "pages": MAX_PAGES, "image_mb": 40, "pdf_mb": 80},
+                "public_sync_pending": any(doc.get("public_sync_pending") for doc in records)}
 
-    def save(self, fields, revision, record_id=None):
-        if record_id is not None and not ALBUM_ID.fullmatch(record_id):
-            raise AlbumError("Unknown album.", 404)
-        draft = clean_album(fields)
-        new_id = uuid4().hex
+    def mutate(self, album_id, revision, action, *, include_deleted=False):
+        with self.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                doc = self.read(album_id, include_deleted=include_deleted, connection=connection)
+                if type(revision) is not int or revision != doc["revision"]:
+                    raise AlbumError("This album changed in another tab. Check status before trying again.", 409)
+                action(doc)
+                doc["revision"] += 1
+                doc["updated_at"] = int(time.time())
+                connection.execute("UPDATE native_albums SET document = ? WHERE id = ?", (json.dumps(doc), album_id))
+                connection.execute("COMMIT")
+            except Exception:
+                connection.execute("ROLLBACK")
+                raise
+        return doc
 
-        def action(state):
-            if record_id is None:
-                if len(state["albums"]) >= MAX_ALBUMS:
-                    raise AlbumError("You can keep up to 200 albums in this collection.")
-                state["albums"].append({"id": new_id, "draft": draft, "published": None})
+    def save(self, fields, revision=0, album_id=None, *, password_action="keep", password=""):
+        settings = clean_settings(fields)
+        if password_action not in {"keep", "set", "remove"}:
+            raise AlbumError("Choose a password action.")
+        if password_action == "set" and (not isinstance(password, str) or not 8 <= len(password) <= 128):
+            raise AlbumError("Choose an album password between 8 and 128 characters.")
+        password_hash = PASSWORDS.hash(password) if password_action == "set" else None
+        if album_id is None:
+            if revision != 0:
+                raise AlbumError("Check status before creating the album.", 409)
+            album_id = uuid4().hex
+            draft = {**settings, "pages": [], "cover": None, "pdf_id": None, "password_hash": password_hash}
+            doc = {"id": album_id, "revision": 1, "access_version": 1, "draft": draft, "published": None,
+                   "share_hash": None, "deleted_at": None, "created_at": int(time.time()), "updated_at": int(time.time())}
+            with self.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    if connection.execute("SELECT count(*) FROM native_albums").fetchone()[0] >= MAX_ALBUMS:
+                        raise AlbumError("The album collection has reached its 200-album limit.")
+                    connection.execute("INSERT INTO native_albums VALUES (?, ?)", (album_id, json.dumps(doc)))
+                    connection.execute("COMMIT")
+                except Exception:
+                    connection.execute("ROLLBACK")
+                    raise
+        else:
+            def action(doc):
+                doc["draft"].update(settings)
+                if password_action != "keep":
+                    doc["draft"]["password_hash"] = password_hash
+            doc = self.mutate(album_id, revision, action)
+        return self.reply(doc)
+
+    def upload_image(self, album_id, revision, data, filename, *, cover=False):
+        before = self.read(album_id)
+        if before["revision"] != revision:
+            raise AlbumError("Check status before uploading again.", 409)
+        pages, created = self.media.image(album_id, data, filename, split=not cover and before["draft"]["source_layout"] == "spreads")
+        try:
+            def action(doc):
+                if cover:
+                    doc["draft"]["cover"] = pages[0]
+                else:
+                    if len(doc["draft"]["pages"]) + len(pages) > MAX_PAGES:
+                        raise AlbumError("An album can contain up to 500 physical pages.")
+                    doc["draft"]["pages"].extend(pages)
+            doc = self.mutate(album_id, revision, action)
+        except Exception:
+            self.media.discard(created); raise
+        return self.reply(doc)
+
+    def upload_pdf(self, album_id, revision, data):
+        self.read(album_id)
+        asset_id, created = self.media.pdf(album_id, data)
+        try:
+            doc = self.mutate(album_id, revision, lambda doc: doc["draft"].update(pdf_id=asset_id))
+        except Exception:
+            self.media.discard(created); raise
+        return self.reply(doc)
+
+    def order(self, album_id, revision, page_ids):
+        def action(doc):
+            current = {page["id"]: page for page in doc["draft"]["pages"]}
+            if len(page_ids) != len(current) or len(set(page_ids)) != len(current) or set(page_ids) != set(current):
+                raise AlbumError("The page order must include each of this album’s pages exactly once.")
+            doc["draft"]["pages"] = [current[page_id] for page_id in page_ids]
+        return self.reply(self.mutate(album_id, revision, action))
+
+    def remove_page(self, album_id, revision, page_id):
+        def action(doc):
+            if page_id == "cover":
+                doc["draft"]["cover"] = None
+            elif any(page["id"] == page_id for page in doc["draft"]["pages"]):
+                doc["draft"]["pages"] = [page for page in doc["draft"]["pages"] if page["id"] != page_id]
             else:
-                record = next((item for item in state["albums"] if item["id"] == record_id), None)
-                if record is None:
-                    raise AlbumError("Unknown album.", 404)
-                record["draft"] = draft
-        return self.mutate(revision, action)
+                raise AlbumError("Unknown album page.", 404)
+        return self.reply(self.mutate(album_id, revision, action))
 
-    def publication(self, record_id, revision, *, publish, confirmed=False):
-        if not ALBUM_ID.fullmatch(record_id):
-            raise AlbumError("Unknown album.", 404)
-        if publish and confirmed is not True:
-            raise AlbumError("Confirm that you have permission to share this album publicly.")
+    def sync_public(self):
+        with self.connection() as connection:
+            records = [json.loads(row[0]) for row in connection.execute("SELECT document FROM native_albums")]
+        entries = []
+        for doc in records:
+            live = doc.get("published")
+            if not doc.get("deleted_at") and live and not live["private"] and not expired(live):
+                entries.append({"id": doc["id"], **{key: live[key] for key in ("title", "event_name", "category", "event_date", "description")}, "has_cover": bool(live.get("cover")) and not live.get("password_hash")})
+        self.firestore().document("website_public/albums").set({"schema_version": 2, "albums": entries,
+            "updated_at": datetime.now(timezone.utc), "revision": max([doc["updated_at"] for doc in records] or [1])}, timeout=15)
+        with self.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                for row in connection.execute("SELECT id, document FROM native_albums").fetchall():
+                    doc = json.loads(row[1]); doc["public_sync_pending"] = False
+                    connection.execute("UPDATE native_albums SET document = ? WHERE id = ?", (json.dumps(doc), row[0]))
+                connection.execute("COMMIT")
+            except Exception:
+                connection.execute("ROLLBACK"); raise
 
-        def action(state):
-            record = next((item for item in state["albums"] if item["id"] == record_id), None)
-            if record is None:
-                raise AlbumError("Unknown album.", 404)
-            record["published"] = deepcopy(clean_album(record["draft"])) if publish else None
-        return self.mutate(revision, action)
+    def publication(self, album_id, revision, *, publish, confirmed=False):
+        def action(doc):
+            draft = doc["draft"]
+            if publish:
+                if not draft["pages"]:
+                    raise AlbumError("Upload album pages before publishing.")
+                if not draft["private"] and confirmed is not True:
+                    raise AlbumError("Confirm that you have permission to share this album publicly.")
+                if expired(draft):
+                    raise AlbumError("Choose an expiry date in the future before publishing.")
+                if draft["allow_download"] and not draft.get("pdf_id"):
+                    raise AlbumError("Upload the source PDF before enabling PDF downloads.")
+                for page in draft["pages"] + ([draft["cover"]] if draft.get("cover") else []):
+                    if not self.media.path(album_id, page["id"], "preview").is_file():
+                        raise AlbumError("An album page is unavailable on the studio computer.", 503)
+            doc["published"] = deepcopy(draft) if publish else None
+            doc["access_version"] += 1
+            doc["public_sync_pending"] = True
+        doc = self.mutate(album_id, revision, action)
+        try:
+            self.sync_public()
+            doc = self.read(album_id)
+        except Exception:
+            # Current server access checks already enforce publication/revocation.
+            # A stale public listing can never grant access to an unpublished album.
+            pass
+        return self.reply(doc)
+
+    def share(self, album_id, revision):
+        token = secrets.token_urlsafe(32)
+        def action(doc):
+            doc["share_hash"] = hashlib.sha256(token.encode()).hexdigest()
+            doc["access_version"] += 1
+        doc = self.mutate(album_id, revision, action)
+        return self.reply(doc, share_token=token)
+
+    def delete(self, album_id, revision, *, restore=False):
+        def action(doc):
+            doc["deleted_at"] = None if restore else int(time.time())
+            doc["published"] = None; doc["share_hash"] = None
+            doc["access_version"] += 1; doc["public_sync_pending"] = True
+        doc = self.mutate(album_id, revision, action, include_deleted=restore)
+        try:
+            self.sync_public()
+        except Exception:
+            pass
+        return self.reply(doc)
+
+    def manifest(self, doc, *, preview=False):
+        settings = doc["draft"] if preview else doc["published"]
+        claims = {"a": doc["id"], "v": doc["access_version"], "r": doc["revision"], "mode": "draft" if preview else "published", "kind": "session"}
+        return {"session": self.tokens.issue(claims), "expires_in": 720,
+                "album": {"id": doc["id"], **{key: settings[key] for key in SETTINGS if key not in {"private", "expires_on", "source_layout"}},
+                          "pages": [safe_page(page) for page in settings["pages"]],
+                          "cover": safe_page(settings["cover"]) if settings.get("cover") else None,
+                          "has_pdf": bool(settings.get("pdf_id")), "preview": preview}}
+
+    def open(self, album_id, share_token="", password=""):
+        doc = self.read(album_id)
+        live = doc.get("published")
+        if not live or expired(live):
+            raise AlbumError("This album is unavailable or has expired.", 404)
+        if live["private"]:
+            actual = hashlib.sha256(share_token.encode()).hexdigest()
+            if not doc.get("share_hash") or not hmac.compare_digest(actual, doc["share_hash"]):
+                raise AlbumError("Use the private album link shared by the studio.", 401, "LINK_REQUIRED")
+        if live.get("password_hash"):
+            if not password:
+                raise AlbumError("Enter the album password shared by the studio.", 401, "PASSWORD_REQUIRED")
+            try:
+                PASSWORDS.verify(live["password_hash"], password)
+            except VerificationError:
+                raise AlbumError("The album password is incorrect.", 401, "PASSWORD_REQUIRED") from None
+        return self.manifest(doc)
+
+    def access(self, album_id, token, *, kind="session"):
+        claims = self.tokens.verify(token, kind=kind)
+        if claims["a"] != album_id:
+            raise AlbumError("Album access denied.", 403)
+        doc = self.read(album_id)
+        if claims.get("v") != doc["access_version"]:
+            raise AlbumError("Album access changed. Open your link again.", 401, "SESSION_EXPIRED")
+        if claims.get("mode") == "draft":
+            if claims.get("r") != doc["revision"]:
+                raise AlbumError("The draft changed. Open a new preview.", 401, "SESSION_EXPIRED")
+            return doc, doc["draft"]
+        live = doc.get("published")
+        if claims.get("mode") != "published" or not live or expired(live):
+            raise AlbumError("This album is unavailable or has expired.", 404)
+        return doc, live

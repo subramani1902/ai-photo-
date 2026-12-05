@@ -4,6 +4,7 @@
   "installCommand": null,
   "buildCommand": "node build-config.mjs",
   "outputDirectory": ".",
+  "rewrites": [{ "source": "/album/:id([a-f0-9]{32})", "destination": "/album.html?id=:id" }],
   "headers": [
     {
       "source": "/(.*)",

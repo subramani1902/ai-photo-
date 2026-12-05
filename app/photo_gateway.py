@@ -10,7 +10,7 @@ from app.api.client_events import router as client_events_router
 from app.api.firebase_auth import router as firebase_auth_router
 from app.api.homepage import router as homepage_router
 from app.api.studio import router as studio_router
-from app.api.albums import router as albums_router
+from app.api.albums import router as albums_router, customer_router as album_customer_router
 from app.core.firebase_config import PROJECT_ROOT
 from dotenv import load_dotenv
 
@@ -58,3 +58,4 @@ app.include_router(client_events_router)
 app.include_router(homepage_router)
 app.include_router(studio_router)
 app.include_router(albums_router)
+app.include_router(album_customer_router)

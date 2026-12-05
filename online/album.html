@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#17191a"><title>Your wedding album · SM Photography</title>
+  <link rel="icon" href="/favicon.webp" type="image/webp"><link rel="stylesheet" href="/flipbook.css">
+  <script src="/vendor/page-flip/page-flip.browser.js" defer></script><script type="module" src="/flipbook.js"></script>
+</head>
+<body>
+  <header class="reader-topbar"><a class="reader-brand" href="/">SM Photography<small>THE ALBUM COLLECTION</small></a><a href="/albums.html">All albums</a></header>
+  <main>
+    <section id="album-gate" class="album-gate" aria-labelledby="gate-title"><span class="gate-monogram" aria-hidden="true">sm.</span><p class="reader-eyebrow">A STORY TO RETURN TO</p><h1 id="gate-title">Your memories.<br><em>Beautifully kept.</em></h1><div id="album-loading" class="album-loading" aria-hidden="true"></div><p id="album-access-message" role="status">Opening your album…</p><form id="album-password-form" hidden><label>Album password<input id="album-password" type="password" autocomplete="current-password" maxlength="128" required></label><button type="submit">Open album</button></form><button id="retry-album" type="button" hidden>Try again</button></section>
+    <section id="flipbook-reader" class="flipbook-reader" aria-labelledby="album-title" hidden>
+      <div class="album-titlebar"><div><p id="album-event" class="reader-eyebrow"></p><h1 id="album-title"></h1><p id="album-customers"></p></div><span id="album-preview-label" class="preview-label" hidden>PRIVATE DRAFT PREVIEW</span></div>
+      <div class="book-stage" id="book-stage" aria-label="Interactive wedding album"><div id="book-zoom-space" class="book-zoom-space"><div id="book-host"></div></div></div>
+      <p id="flipbook-status" class="flipbook-status" role="status" aria-live="polite"></p>
+      <nav class="book-toolbar" aria-label="Album controls"><div class="page-controls"><button id="previous-page" type="button" aria-label="Previous page">Previous</button><label class="page-jump"><span class="sr-only">Go to page</span><input id="page-jump" type="number" min="1" value="1" inputmode="numeric"><span id="page-total"></span></label><button id="next-page" type="button" aria-label="Next page">Next</button></div><div class="view-controls"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="reset-zoom" type="button" aria-label="Reset zoom">100%</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="toggle-thumbnails" type="button" aria-expanded="false" aria-controls="book-thumbnails">Pages</button><button id="fullscreen-album" type="button">Fullscreen</button><button id="download-album" type="button" hidden>Download PDF</button></div></nav>
+      <div id="book-thumbnails" class="book-thumbnails" aria-label="Jump to an album page" hidden></div>
+      <p class="reader-instructions">Drag a page corner, tap a page, or swipe to turn. Use Previous and Next, or your keyboard’s arrow keys. Zoom in to explore a photograph.</p>
+    </section>
+  </main>
+</body>
+</html>

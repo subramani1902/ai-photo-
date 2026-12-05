@@ -24,7 +24,7 @@ async function request(path, options = {}) {
   if (version !== generation) throw new Error("Session ended.");
   const send = () => fetch(origin + path, { ...options, cache: "no-store",
     headers: { ...options.headers, Authorization: "Bearer " + token },
-    signal: AbortSignal.timeout(options.body instanceof FormData ? 60000 : 20000),
+    signal: AbortSignal.timeout(Math.min(options.timeoutMs || (options.body instanceof FormData ? 60000 : 20000), 240000)),
   });
   let response;
   try { response = await send(); }
@@ -56,7 +56,7 @@ const managers = {
   billing: createBillingManager(studioRequest),
   packages: createPackageManager(studioRequest),
   "homepage-manager": createHomepageManager((path, options) => request(homepagePath + path, options)),
-  "album-manager": createAlbumManager(async (path, options) => (await request("/api/firebase/albums" + path, options)).json()),
+  "album-manager": createAlbumManager((path, options) => request("/api/firebase/albums" + path, options)),
 };
 
 function selectPanel(panel, bookingId) {
@@ -100,7 +100,7 @@ async function authenticate(action) {
     for (const button of nav) button.hidden = ["homepage-manager", "album-manager"].includes(button.dataset.panel) ? !access.photos : !access.studio;
     active = true;
     workspace.hidden = false; login.hidden = true;
-    selectPanel(access.studio ? "clients" : "homepage-manager");
+    selectPanel(access.photos && location.hash === "#albums" ? "album-manager" : access.studio ? "clients" : "homepage-manager");
   } catch (error) {
     const user = await client.getCurrentUser().catch(() => null);
     if (user?.emailVerified && !error.code?.startsWith("auth/") && ![401, 403].includes(error.status)) {
