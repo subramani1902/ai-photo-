@@ -74,15 +74,20 @@ def prepare_public_stage(source, stage, config, rendition_root=None):
             raise HomepageError("A homepage image path is invalid.")
         asset_root = Path(rendition_root or RENDITION_ROOT).resolve() if relative.startswith("./assets/home/published/") else source / "assets/home"
         path = asset_root / Path(relative).name
+        if relative.startswith("./assets/home/published/") and not path.is_file():
+            # Published assets also live with the public source so an ordinary
+            # future Vercel/Git deployment cannot lose an approved photo.
+            asset_root = source / "assets/home/published"
+            path = asset_root / Path(relative).name
         if not path.resolve().is_relative_to(asset_root) or path.is_symlink() or not path.is_file():
             raise HomepageError("A saved homepage photo is unavailable on the studio computer.", 503)
         target = destination / relative[2:]
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
     manifest = json.dumps(config, ensure_ascii=False, indent=2) + "\n"
-    (destination / "homepage-portfolio.json").write_text(manifest, encoding="utf-8")
+    (destination / "homepage-portfolio.json").write_text(manifest, encoding="utf-8", newline="\n")
     rendered = render_homepage((source / "index.html").read_text(encoding="utf-8"), config)
-    (destination / "index.html").write_text(rendered, encoding="utf-8")
+    (destination / "index.html").write_text(rendered, encoding="utf-8", newline="\n")
     project = json.loads((source / ".vercel/project.json").read_text(encoding="utf-8"))
     if project.get("projectId") != "prj_Dn46VKXlRXUoA1Q8HSMni2YUc9vh" or project.get("orgId") != "team_equFQ6FROuzopn7cDCLe1u7V":
         raise HomepageError("The website publisher is linked to a different Vercel project.", 503)
@@ -150,10 +155,18 @@ def publish_homepage(config, progress):
             if attempt == 4:
                 raise HomepageError("Publishing could not be confirmed. Check the homepage, then try Publish again.", 503)
             time.sleep(2)
+        # Keep the approved photo bytes with the public source as well as the
+        # manifest, so future ordinary deployments retain the published images.
+        for photo in config["photos"]:
+            if photo["image"].startswith("./assets/home/published/"):
+                relative = photo["image"][2:]
+                target = source / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(stage / "online" / relative, target)
         # Keep the local public source in agreement with the verified live portfolio.
         for name, data in (("index.html", rendered), ("homepage-portfolio.json", manifest)):
             temporary = source / ("." + name + ".publishing")
-            temporary.write_text(data, encoding="utf-8")
+            temporary.write_text(data, encoding="utf-8", newline="\n")
             os.replace(temporary, source / name)
     finally:
         # Only this publisher's checked temporary directory is eligible for recursive removal.

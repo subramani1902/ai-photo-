@@ -38,7 +38,7 @@ For frontend releases, stage only `homepage_publisher.PUBLIC_FILES`, approved pu
 |---|---|---|
 | Supabase | 500 MB database, 1 GB file storage, 5 GB uncached + 5 GB cached egress; projects may pause after inactivity. Current organization is restricted. | Pro starts at USD 25/month with larger included allowances; not authorized/provisioned. |
 | Supabase Edge Functions | Lightweight API/auth/queue orchestration; 256 MB RAM and 2 seconds CPU per worker cannot host the current Python face engine. | A paid function plan still does not turn this into an arbitrary long-running Python/GPU worker. |
-| Existing Vercel site | Keep current deployment while repairing. Confirm the actual account plan and eligibility; Hobby is for non-commercial personal use. | A business-eligible paid plan needs separate owner choice; no upgrade performed. |
+| Existing Vercel site | Keep current deployment while repairing; verify the actual account plan, current terms and usage limits before cloud cutover. | A paid plan would need separate owner choice; no upgrade performed. |
 | Cloudflare Pages | Candidate free static frontend if a hosting change is later chosen; 500 builds/month, 20,000 files and 25 MiB per asset. Not an original-photo archive. | No paid plan requested. |
 | Oracle Always Free | Candidate CPU/private block-volume host; account, capacity and tested stack required. No deployment made. | Do not select non-free shapes/volumes or upgrade the tenancy automatically. |
 | Hugging Face Spaces | Not selected as a free compute solution: current docs require a paid plan to create Docker/Gradio compute Spaces even with CPU Basic hardware. | No subscription requested. |

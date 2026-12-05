@@ -132,11 +132,12 @@ def initial_state():
 def resolve_homepage_image(relative):
     if not IMAGE_PATTERN.fullmatch(relative):
         raise HomepageError("The saved photo is unavailable.", 404)
-    root = RENDITION_ROOT if relative.startswith("./assets/home/published/") else PUBLIC_ROOT / "assets/home"
-    path = root / Path(relative).name
-    if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
-        raise HomepageError("The saved photo is unavailable on the studio computer.", 404)
-    return path
+    roots = [RENDITION_ROOT, PUBLIC_ROOT / "assets/home/published"] if relative.startswith("./assets/home/published/") else [PUBLIC_ROOT / "assets/home"]
+    for root in roots:
+        path = root / Path(relative).name
+        if not path.is_symlink() and path.resolve().is_relative_to(root.resolve()) and path.is_file():
+            return path
+    raise HomepageError("The saved photo is unavailable on the studio computer.", 404)
 
 
 def check_window(state, key, *, seconds, maximum):

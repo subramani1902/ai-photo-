@@ -4,7 +4,8 @@ The selected Firebase project is **smphotography-f8c83** (project number
 271167879363). Email/password Authentication is enabled. The **SM Photography
 Web** app is registered as `1:271167879363:web:2a0cf82a1268bc905a4a76`.
 The Firestore **Standard** `(default)` database is provisioned in **Mumbai
-(`asia-south1`)**, with deny-all client rules deployed and verified.
+(`asia-south1`)**, with business/gallery client access denied. The current
+public connection-metadata exception is described below.
 
 Firebase is enabled in the ignored local `.env`; `.env.example` remains disabled
 for fresh installations. This phase keeps the existing Supabase relay, local
@@ -36,8 +37,10 @@ face engine/index, camera importer, original-photo storage and event/QR workflow
   are configured for Preview and Production in `smblog/ai-photo-k5fu`, whose
   verified public alias is `sm-photo-studio.vercel.app`. The Admin key has not
   been uploaded to Vercel.
-- Firestore rules deny direct reads/writes for everyone, including authenticated
-  browsers. There are no client collections yet. Admin SDK access uses server
+- Firestore rules allow only an exact-document GET of `website_runtime/photo_api`,
+  containing the already-public HTTPS API origin and freshness timestamps.
+  Clients cannot list or write that record. All business/gallery paths still deny
+  direct reads/writes, including authenticated browsers. Admin SDK access uses server
   IAM and must also enforce the API's explicit authentication and authorization.
 - Firebase startup configuration failures are logged without secret details;
   local/Supabase services stay available and Firebase endpoints fail closed.

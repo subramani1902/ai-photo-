@@ -85,16 +85,35 @@ class HomepageManagementTests(unittest.TestCase):
             (source / ".env").write_text("must-not-be-public")
             (source / "private-key.json").write_text("must-not-be-public")
             config = deepcopy(content.initial_state()["draft"])
+            # Keep this fixture independent of the owner's currently published portfolio.
+            for photo in config["photos"]:
+                photo.update(image="./assets/home/sample-" + photo["id"] + ".webp", sample=True)
             filename = "a" * 32 + ".webp"
             (renditions / filename).write_bytes(content.prepare_homepage_image(image_bytes()))
             config["photos"][0].update(image="./assets/home/published/" + filename, sample=False)
             rendered, manifest = prepare_public_stage(source, stage, config, renditions)
+            # The publisher verifies these exact UTF-8 bytes over HTTP. Windows
+            # must not translate LF to CRLF after constructing the expected text.
+            self.assertEqual((stage / "online/index.html").read_bytes(), rendered.encode("utf-8"))
+            self.assertEqual((stage / "online/homepage-portfolio.json").read_bytes(), manifest.encode("utf-8"))
             self.assertIn(filename, rendered)
             self.assertEqual(json.loads(manifest)["photos"][0]["sample"], False)
             self.assertTrue((stage / "online/assets/home/published" / filename).is_file())
             self.assertFalse((stage / "online/.env").exists())
             self.assertFalse((stage / "online/private-key.json").exists())
             self.assertTrue((stage / "online/studio-connection.mjs").is_file())
+
+            # An ordinary checkout/deployment still has the approved photo even
+            # when the studio's private rendition cache is unavailable.
+            public_image = source / "assets/home/published" / filename
+            public_image.parent.mkdir(parents=True)
+            public_image.write_bytes((renditions / filename).read_bytes())
+            (renditions / filename).unlink()
+            prepare_public_stage(source, root / "next-release", config, renditions)
+            self.assertEqual((root / "next-release/online/assets/home/published" / filename).read_bytes(),
+                             public_image.read_bytes())
+            with patch.object(content, "PUBLIC_ROOT", source), patch.object(content, "RENDITION_ROOT", renditions):
+                self.assertEqual(content.resolve_homepage_image(config["photos"][0]["image"]), public_image)
 
 
 if __name__ == "__main__":

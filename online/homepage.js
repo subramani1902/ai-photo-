@@ -47,6 +47,7 @@ for (const photo of portfolio) {
 }
 
 for (const button of document.querySelectorAll("[data-portfolio-filter]")) {
+  button.hidden = button.dataset.portfolioFilter !== "all" && !portfolio.some(photo => photo.category === button.dataset.portfolioFilter);
   button.addEventListener("click", () => {
     const filter = button.dataset.portfolioFilter;
     grid.dataset.filter = filter;

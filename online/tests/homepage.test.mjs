@@ -3,11 +3,22 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { createEnquiryDraft } from "../enquiry.mjs";
+import { portfolio, validatePublishedPortfolio } from "../homepage-content.mjs";
 
 const redirect = await readFile(new URL("../legacy-photo-route.js", import.meta.url), "utf8");
 const homepage = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const fields = { name: "Test couple", phone: "+91 90000 00000", package: "Wedding & reception",
   location: "Chennai", date: "2027-02-21", notes: "Photography & film, please." };
+
+test("published studio photos retain their real categories and cannot point at private gallery URLs", () => {
+  const photos = structuredClone(portfolio);
+  photos[1].category = "portraits"; photos[1].label = "Traditional portraits";
+  const validated = validatePublishedPortfolio({ schema_version: 1, photos });
+  assert.equal(validated[1].category, "portraits");
+  assert.equal(validated[1].label, "Traditional portraits");
+  photos[1].image = "https://private-api.example/gallery/photo/1";
+  assert.throws(() => validatePublishedPortfolio({ schema_version: 1, photos }));
+});
 
 test("homepage does not show the sample photograph credits block", () => {
   assert.doesNotMatch(homepage, /Sample photograph credits|Layout preview using sample images/);
@@ -45,6 +56,14 @@ test("package enquiry creates an unsent, correctly encoded draft to the existing
   assert.ok(draft.message.includes("2027-02-21"));
   assert.ok(draft.message.includes("Chennai"));
   assert.ok(draft.message.includes("Film + photos? Budget to discuss."));
+});
+
+test("each added photography service can prepare an enquiry without changing the studio contact", () => {
+  for (const selected of ["Wedding & reception", "Pre-wedding", "Celebration", "Baby & family", "Portrait", "Product & brand"]) {
+    const draft = createEnquiryDraft({ ...fields, package: selected });
+    assert.ok(draft.message.includes("Coverage: " + selected));
+    assert.equal(new URL(draft.url).pathname, "/919840108540");
+  }
 });
 
 test("undecided dates work, while missing details, invalid dates and oversized text are rejected", () => {
