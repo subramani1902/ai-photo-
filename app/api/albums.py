@@ -273,7 +273,7 @@ def album_page(album_id: str, page_id: str, variant: str, request: Request):
         path = store.media.path(album_id, page_id, variant)
         if not path.is_file():
             raise AlbumError("Album page unavailable.", 404)
-        return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, max-age=180"})
+        return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, max-age=180", "Vary": "Authorization"})
     return perform(page)
 
 

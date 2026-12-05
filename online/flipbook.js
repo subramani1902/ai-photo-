@@ -11,7 +11,7 @@ let album, session, password = "", flip, leaves = [], index = 0, zoom = 1, dimen
 async function request(path, { method = "GET", data, authenticated = true, retry = true } = {}) {
   const origin = await connection.resolve();
   let response;
-  try { response = await fetch(origin + `/api/albums/${id}` + path, { method, cache: "no-store", headers: { ...(data ? { "Content-Type": "application/json" } : {}), ...(authenticated && session ? { Authorization: "Bearer " + session } : {}) }, body: data ? JSON.stringify(data) : undefined, signal: AbortSignal.timeout(25000) }); }
+  try { response = await fetch(origin + `/api/albums/${id}` + path, { method, cache: path.startsWith("/pages/") ? "default" : "no-store", headers: { ...(data ? { "Content-Type": "application/json" } : {}), ...(authenticated && session ? { Authorization: "Bearer " + session } : {}) }, body: data ? JSON.stringify(data) : undefined, signal: AbortSignal.timeout(25000) }); }
   catch { connection.invalidate(); throw new Error("The studio connection is temporarily unavailable. Please try again."); }
   if (response.status === 401 && authenticated && retry && session) {
     if (!refreshing) refreshing = (async () => {
