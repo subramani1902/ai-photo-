@@ -26,6 +26,15 @@
 a.package-link { text-decoration: none; }
 
 .home-nav .event-sharing-nav { text-transform: uppercase; font-size: 10px; letter-spacing: .08em; }
+.home-albums { display: grid; grid-template-columns: 1.2fr .8fr; gap: 45px; align-items: center; border-block: 1px solid var(--line); padding-block: 60px; margin-bottom: 55px; }
+.home-albums h2 { margin-top: 12px; }
+.home-albums > div > p:not(.eyebrow) { font-size: 16px; line-height: 1.8; max-width: 430px; margin: 22px 0; color: #596657; }
+.home-albums .button { font-size: 15px; }
+.home-album-art { justify-self: center; width: 230px; min-height: 280px; background: #e3e7d8; border: 1px solid #adb99e; border-left: 13px solid #b1bda2; box-shadow: 4px 4px #d8d8ca, 8px 8px #aab59b; border-radius: 3px 8px 8px 3px; transform: rotate(5deg); padding: 23px 12px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; }
+.home-album-art span, .home-album-art small { font-size: 10px; letter-spacing: .12em; }
+.home-album-art b { font: 400 43px/1.1 var(--serif); }
+@media(max-width:1100px) { .home-nav { gap: 20px; } }
+@media(max-width:600px) { .home-albums { grid-template-columns: 1fr; padding-block: 45px; gap: 38px; } .home-album-art { width: 195px; min-height: 240px; } }
 .services-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 30px; }
 .services-grid article { padding: 25px 0; border-top: 1px solid var(--line); }
 .services-grid article > span { color: var(--copper, #9d6c4b); font-size: 10px; }

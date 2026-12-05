@@ -5,6 +5,7 @@ import { createStudioConnection } from "../studio-connection.mjs";
 import { createClientManager } from "./clients.js";
 import { createPackageManager } from "./packages.js";
 import { createBillingManager } from "./billing.js";
+import { createAlbumManager } from "./albums.js";
 
 const $ = selector => document.querySelector(selector);
 const client = createFirebaseClient({ context: "admin" });
@@ -55,6 +56,7 @@ const managers = {
   billing: createBillingManager(studioRequest),
   packages: createPackageManager(studioRequest),
   "homepage-manager": createHomepageManager((path, options) => request(homepagePath + path, options)),
+  "album-manager": createAlbumManager(async (path, options) => (await request("/api/firebase/albums" + path, options)).json()),
 };
 
 function selectPanel(panel, bookingId) {
@@ -95,7 +97,7 @@ async function authenticate(action) {
     const user = await client.getCurrentUser();
     if (!user?.emailVerified) throw new Error("Verify your email address in Client account and sign in again.");
     const access = await studioRequest("/access");
-    for (const button of nav) button.hidden = button.dataset.panel === "homepage-manager" ? !access.photos : !access.studio;
+    for (const button of nav) button.hidden = ["homepage-manager", "album-manager"].includes(button.dataset.panel) ? !access.photos : !access.studio;
     active = true;
     workspace.hidden = false; login.hidden = true;
     selectPanel(access.studio ? "clients" : "homepage-manager");

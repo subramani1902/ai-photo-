@@ -2,19 +2,17 @@
 
 from copy import deepcopy
 from datetime import date, datetime, timezone
-import ipaddress
 import json
 import re
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 from app.core.firebase import get_firestore_client
-from app.services.homepage_content import IMAGE_PATTERN, has_website_permission
+from app.services.homepage_content import has_website_permission
 
 MAX_ALBUMS = 200
 CATEGORIES = {"traditional", "wedding", "reception", "engagement", "celebration", "other"}
 ALBUM_ID = re.compile(r"^[a-f0-9]{32}$")
-FIELDS = ("title", "event_name", "category", "event_date", "description", "album_url", "cover_url")
 
 
 class AlbumError(ValueError):
@@ -27,7 +25,7 @@ def public_link(value, *, cover=False):
     if not isinstance(value, str) or len(value) > 1500:
         raise AlbumError("Use an HTTPS album or cover link up to 1,500 characters.")
     value = value.strip()
-    if cover and (not value or IMAGE_PATTERN.fullmatch(value)):
+    if cover and not value:
         return value
     if (not value or any(c.isspace() for c in value)
             or any(ord(c) < 32 or ord(c) == 127 or c == "\\" for c in unquote(value))):
@@ -38,14 +36,9 @@ def public_link(value, *, cover=False):
         if (parsed.scheme != "https" or not host or parsed.username is not None
                 or parsed.password is not None or parsed.port not in {None, 443}):
             raise ValueError()
-        try:
-            if not ipaddress.ip_address(host).is_global:
-                raise AlbumError("Local and private network links cannot be published.")
-        except ValueError:
-            if (not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", host)
-                    or "." not in host or not re.search(r"[a-z]", host.rsplit(".", 1)[-1])
-                    or host.endswith((".localhost", ".local", ".internal", ".lan", ".test", ".invalid"))):
-                raise AlbumError("Use a public website link, not a local network address.")
+        if (len(host) > 253 or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}", host)
+                or host.endswith((".localhost", ".local", ".internal", ".lan", ".test", ".invalid"))):
+            raise ValueError()
     except (ValueError, UnicodeError):
         raise AlbumError("Use a public HTTPS link without a login or custom port in the URL.") from None
     return value
@@ -62,7 +55,7 @@ def clean_album(value):
     result = {"title": text("title", 100, True), "event_name": text("event_name", 100, True),
               "description": text("description", 400), "category": value.get("category", "traditional"),
               "event_date": value.get("event_date", "")}
-    if result["category"] not in CATEGORIES:
+    if not isinstance(result["category"], str) or result["category"] not in CATEGORIES:
         raise AlbumError("Choose one of the displayed album categories.")
     event_date = result["event_date"]
     if not isinstance(event_date, str) or (event_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", event_date)):

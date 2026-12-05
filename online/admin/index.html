@@ -48,6 +48,7 @@
         <button type="button" data-panel="billing" aria-controls="billing" hidden>Payments &amp; invoices</button>
         <button type="button" data-panel="packages" aria-controls="packages" hidden>Wedding packages</button>
         <button type="button" data-panel="homepage-manager" aria-controls="homepage-manager" hidden>Homepage photos</button>
+        <button type="button" data-panel="album-manager" aria-controls="album-manager" hidden>Albums</button>
       </nav>
 
       <section id="clients" class="studio-panel" aria-labelledby="clients-title" hidden>
@@ -177,6 +178,35 @@
             <button class="selection-button">Close</button>
           </form>
         </dialog>
+      </section>
+
+      <section id="album-manager" class="studio-panel" aria-labelledby="album-manager-title" hidden>
+        <div class="studio-heading"><h2 id="album-manager-title">Traditional albums</h2><div class="studio-form-actions"><a href="../albums.html" class="selection-button" target="_blank" rel="noopener noreferrer">View Albums page</a><button id="add-album" class="primary studio-action" type="button" disabled>Add album</button></div></div>
+        <p class="studio-hint">Add links for different events. Save a private draft, then publish the albums you want everyone to see.</p>
+        <p id="album-admin-message" class="account-message" role="status"></p>
+        <div class="studio-layout">
+          <section class="studio-card studio-directory" aria-label="Album directory">
+            <div class="studio-search"><label>Find an album<input id="album-admin-query" type="search" maxlength="100" placeholder="Album or event name"></label></div>
+            <p id="album-admin-count" class="studio-hint"></p><ul id="album-admin-list" class="album-admin-list"></ul>
+            <p id="album-admin-empty" class="studio-hint" hidden>No albums yet. Choose Add album to create your first one.</p>
+            <p id="album-admin-no-results" class="studio-hint" hidden>No matching albums.</p>
+            <button id="reload-album-admin" class="selection-button" type="button">Check status</button>
+          </section>
+          <form id="album-admin-form" class="studio-card studio-form album-admin-form" aria-label="Album details" hidden>
+            <h3 id="album-editor-title">New album</h3>
+            <label>Album title<input name="title" maxlength="100" required placeholder="For example, a wedding story"></label>
+            <label>Event name<input name="event_name" maxlength="100" required placeholder="Name of the celebration"></label>
+            <div class="studio-fields"><label>Occasion<select name="category"><option value="traditional">Traditional</option><option value="wedding">Wedding</option><option value="reception">Reception</option><option value="engagement">Engagement</option><option value="celebration">Celebrations</option><option value="other">Other events</option></select></label><label>Event date (optional)<input name="event_date" type="date"></label></div>
+            <label>Album viewing link<input name="album_url" type="url" maxlength="1500" inputmode="url" placeholder="https://" required></label>
+            <p class="studio-hint">Use the album provider’s public viewing link. Keep editing links, private client galleries and passwords out of this field.</p>
+            <label>Cover image link (optional)<input name="cover_url" type="url" maxlength="1500" inputmode="url" placeholder="https://"></label>
+            <p class="studio-hint">Use a public HTTPS image link, or leave blank for a simple album cover.</p>
+            <label>Short description (optional)<textarea name="description" rows="3" maxlength="400"></textarea></label>
+            <p id="album-draft-status" class="studio-hint"></p>
+            <div class="studio-form-actions"><button type="submit" class="primary studio-action">Save draft</button><a id="album-source-preview" class="selection-button" target="_blank" rel="noopener noreferrer" hidden>Preview saved link</a></div>
+            <div class="album-publish-controls"><label class="album-public-confirm"><input id="album-confirm-public" type="checkbox">I have permission to share this album publicly. Anyone will be able to open its link.</label><div class="studio-form-actions"><button id="publish-album" class="primary studio-action" type="button" disabled>Publish album</button><button id="unpublish-album" class="selection-button" type="button" hidden>Unpublish</button></div><p class="studio-hint">Save draft changes before publishing. Unpublishing removes the listing; the original album stays with its provider.</p></div>
+          </form>
+        </div>
       </section>
 
       <section id="packages" class="studio-panel" aria-labelledby="packages-title" hidden>

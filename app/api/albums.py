@@ -1,6 +1,8 @@
 """Firebase-authenticated album management; public reads use a separate projection."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.dependencies.firebase_auth import get_current_firebase_principal
@@ -18,7 +20,23 @@ def album_store(principal=Depends(get_current_firebase_principal)):
         raise HTTPException(503, "Album management is temporarily unavailable.") from None
 
 
-router = APIRouter(prefix="/api/firebase/albums", tags=["Album administration"])
+class AlbumRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def secured(request):
+            length = request.headers.get("Content-Length")
+            if length and (not length.isdigit() or int(length) > 16 * 1024):
+                raise HTTPException(413, "The album details are too large.")
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                # Do not echo unpublished links or other submitted fields in an error.
+                raise HTTPException(422, "Check the album details and displayed limits.") from None
+        return secured
+
+
+router = APIRouter(prefix="/api/firebase/albums", tags=["Album administration"], route_class=AlbumRoute)
 
 
 class Revision(BaseModel):

@@ -8,6 +8,12 @@ rules_version = '2';
 // All business/gallery metadata remains server-only with explicit API checks.
 // Original photos, face embeddings and FAISS indexes remain on the Windows PC.
 // Future relay/gallery schemas need specific rules before direct client access.
+// website_public/albums is the owner's explicitly approved public showcase:
+// schema_version=1, revision>0, updated_at timestamp, albums list (max 200).
+// Each entry has id, title, event_name, category, event_date, description,
+// album_url and cover_url; the authenticated server validates every entry and
+// projects only published snapshots. Drafts and admin metadata stay separately
+// in website_content/albums, which clients cannot read or write.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isValidStudioConnection() {
@@ -23,6 +29,22 @@ service cloud.firestore {
       // An API origin is already public in the website configuration. Invoice
       // links and public packages need it before sign-in; API data stays protected.
       allow get: if isValidStudioConnection();
+      allow list, create, update, delete: if false;
+    }
+
+    function isValidAlbumShowcase() {
+      return resource.data.keys().hasAll(['schema_version', 'revision', 'albums', 'updated_at'])
+        && resource.data.keys().hasOnly(['schema_version', 'revision', 'albums', 'updated_at'])
+        && resource.data.schema_version == 1
+        && resource.data.revision is int && resource.data.revision > 0
+        && resource.data.albums is list && resource.data.albums.size() <= 200
+        && resource.data.updated_at is timestamp;
+    }
+
+    match /website_public/albums {
+      // The owner explicitly requested a public showcase of selected albums.
+      // All client writes are denied; only the authorized server publishes it.
+      allow get: if isValidAlbumShowcase();
       allow list, create, update, delete: if false;
     }
 

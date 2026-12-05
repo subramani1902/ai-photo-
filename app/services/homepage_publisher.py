@@ -27,6 +27,7 @@ PUBLIC_FILES = (
     "studio-packages.mjs", "studio-packages.json", "admin/index.html", "admin/studio.css", "admin/studio.js",
     "admin/clients.js", "admin/packages.js", "admin/forms.js", "admin/billing.js",
     "pay-invoice.html", "pay-invoice.js", "invoice-payment.mjs", "studio-connection.mjs", "studio-origin.mjs",
+    "albums.html", "albums.css", "albums.js", "albums-content.mjs", "admin/albums.js",
 )
 SAMPLE_FILES = ("sample-bride.webp", "sample-wedding.webp", "sample-celebration.webp", "sample-together.webp", "credits.json")
 LOG = logging.getLogger(__name__)

@@ -10,7 +10,7 @@ export function safeAlbumLink(value, { cover = false } = {}) {
   let url;
   try { url = new URL(value); } catch { throw new Error("Use a valid public HTTPS link."); }
   const host = url.hostname.replace(/\.$/, "");
-  if (url.protocol !== "https:" || url.username || url.password || url.port || !domain.test(host)
+  if (url.protocol !== "https:" || url.username || url.password || url.port || host.length > 253 || !domain.test(host)
       || /\.(?:localhost|local|internal|lan|test|invalid)$/i.test(host)) throw new Error("Use a public HTTPS website link without a login or custom port in the URL.");
   return value;
 }
@@ -24,7 +24,7 @@ export function validateAlbumFields(value) {
   if (!Object.hasOwn(albumCategories, value.category)) throw new Error("Choose an album category.");
   clean.category = value.category;
   const day = value.event_date;
-  if (typeof day !== "string" || (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + "T00:00:00Z")) || new Date(day + "T00:00:00Z").toISOString().slice(0, 10) !== day))) throw new Error("Choose a valid event date.");
+  if (typeof day !== "string" || (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith("0000") || !Number.isFinite(Date.parse(day + "T00:00:00Z")) || new Date(day + "T00:00:00Z").toISOString().slice(0, 10) !== day))) throw new Error("Choose a valid event date.");
   clean.event_date = day;
   clean.album_url = safeAlbumLink(value.album_url);
   clean.cover_url = safeAlbumLink(value.cover_url, { cover: true });
