@@ -10,6 +10,15 @@
 .account-privacy{line-height:1.7;margin-top:22px}
 #account-identity{overflow-wrap:anywhere}
 #sign-out{margin-top:24px}
+.customer-albums{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+.customer-albums h3{margin:0;color:var(--ink);font-size:18px}
+.customer-albums ul{display:grid;gap:8px;padding:0;margin:12px 0 0;list-style:none}
+.customer-albums li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.customer-albums li>div{display:grid;gap:4px;min-width:0}
+.customer-albums li strong,.customer-albums li small{overflow-wrap:anywhere}
+.customer-albums li small{color:var(--muted);font-size:12px}
+.customer-albums button{flex:none;padding:9px 12px;border:1px solid #d8ded5;border-radius:8px;background:#f7faf5;color:var(--green);font-weight:600}
+.customer-albums button:disabled{opacity:.6}
 .account-modes{display:flex;gap:8px;margin-bottom:24px;border-bottom:1px solid var(--line);padding-bottom:14px}
 .account-modes button{padding:10px 16px;border:1px solid transparent;border-radius:10px;color:var(--muted);background:transparent}
 .account-modes button[aria-pressed=true]{background:#eaf2e8;border-color:#d9e6d7;color:var(--green);font-weight:600}
@@ -27,4 +36,23 @@
 .client-photo-controls{display:flex;align-items:center;gap:12px;padding:12px}.client-photo-controls button{border:0;background:none;color:var(--green);font-size:13px}
 .client-photo-controls label{display:flex;align-items:center;gap:6px;font-size:12px;margin-left:auto}.client-photo-name{padding:0 12px;font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
 .client-load-more{max-width:280px;margin:28px auto}.client-gallery .account-message{margin:16px 0}
+.client-photo-open{display:block;width:100%;padding:0;border:0;border-radius:12px;background:#eaf0e5;overflow:hidden;cursor:zoom-in}
+.client-photo-open:disabled{cursor:wait;opacity:.65}
+.client-photo-open img{display:block;width:100%;height:280px;object-fit:cover}
+.client-photo-viewer{width:min(96vw,1500px);height:min(96dvh,1100px);max-width:none;max-height:none;padding:14px;border:1px solid #ffffff26;border-radius:18px;background:#152c22;color:white}
+.client-photo-viewer::backdrop{background:#0b1c16e8}
+.client-photo-viewer-bar,.client-photo-viewer-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.client-photo-viewer-bar{min-height:44px;padding:0 4px 10px}
+.client-photo-viewer-bar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.client-photo-viewer button{min-height:40px;padding:8px 12px;border:1px solid #ffffff38;border-radius:9px;background:#ffffff12;color:white}
+.client-photo-viewer-stage{display:grid;place-items:center;width:100%;height:calc(100% - 130px);min-height:160px;overflow:auto;overscroll-behavior:contain}
+.client-photo-viewer-stage img{display:block;max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;transition:transform .15s ease;touch-action:pan-x pan-y}
+.client-photo-viewer .account-message{min-height:20px;margin:4px 0;text-align:center;color:#fff}
+.client-photo-viewer-controls{justify-content:center;flex-wrap:wrap}
+.client-photo-viewer-controls>span{font-size:12px}
+.client-viewer-zoom-controls{display:flex;gap:4px}
+.client-photo-viewer .client-viewer-zoom-controls button{min-width:42px}
+.client-photo-viewer-controls .primary{width:auto;border:0;background:#fff;color:var(--green);font-weight:700}
+.client-photo-viewer-help{margin:6px 0 0;text-align:center;color:#c5d2c8;font-size:11px}
 @media(max-width:600px){.account-intro{margin-top:36px}.topbar>.text-button{font-size:12px;max-width:130px;text-align:right}}
+@media(max-width:600px){.client-photo-open img{height:190px}.client-photo-viewer{width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:10px}.client-photo-viewer-stage{height:calc(100% - 190px)}.client-photo-viewer-controls{gap:6px}.client-photo-viewer-controls>button{padding:7px 9px;font-size:12px}}

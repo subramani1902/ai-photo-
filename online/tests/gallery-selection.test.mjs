@@ -11,17 +11,22 @@ class Element {
   constructor() {
     this.children = []; this.dataset = {}; this.handlers = new Map(); this.attributes = new Map();
     this.hidden = false; this.disabled = false; this.className = ""; this.textContent = "";
+    this.style = {}; this.open = false;
     const classes = new Set();
     this.classList = { toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } };
   }
   get childElementCount() { return this.children.length; }
   addEventListener(type, handler) { this.handlers.set(type, handler); }
-  emit(type) { return this.handlers.get(type)?.({ currentTarget: this, preventDefault() {} }); }
+  emit(type, event = {}) { return this.handlers.get(type)?.({ currentTarget: this, preventDefault() {}, ...event }); }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { this.attributes.set(name, value); }
   removeAttribute(name) { this.attributes.delete(name); }
   remove() {}
+  focus() { this.focused = true; }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.emit("close"); }
+  requestFullscreen() { return Promise.resolve(); }
   click() { this.clicked = true; }
   querySelector(tag) { return this.children.find(child => child.tagName === tag); }
 }
@@ -293,4 +298,43 @@ test("client gallery accepts a folder name and continues using its internal even
   assert.ok(calls.some(url => url.endsWith("/events/Private%20wedding")));
   assert.ok(calls.some(url => url.endsWith("/events/3/photos?after=0&limit=24&category=all")));
   assert.equal(s.element("#client-event-name").textContent, "Private wedding");
+});
+
+test("customer gallery opens authorized previews in a zoomable viewer with scoped navigation", async () => {
+  const s = surface();
+  const fetcher = async url => {
+    if (url.endsWith("/events/3")) return Response.json({
+      event_id: 3, event_name: "Synthetic event", permissions: ["view"],
+      expires_at: "2027-01-01T00:00:00Z",
+    });
+    if (url.includes("/photos?")) return Response.json({
+      photos: [{ id: 101, filename: "first.jpg" }, { id: 102, filename: "second.jpg" }],
+      next_after: null,
+    });
+    if (url.endsWith("/preview")) return new Response(new Blob(["private preview"]));
+    assert.fail(`Unexpected request: ${url}`);
+  };
+  const create = vm.runInNewContext(clientCode + "\ncreateClientGallery;", {
+    ...s.globals, fetch: fetcher, document: { ...s.globals.document, fullscreenElement: null },
+  });
+  const gallery = create({
+    client: { getIdToken: async () => "verified-test-token" },
+    configuration: { photoApiBaseUrl: "https://private-api.example" },
+  });
+  await gallery.open(3);
+
+  const firstOpener = s.element("#client-photos").children[0].children[0];
+  await firstOpener.emit("click");
+  assert.equal(s.element("#client-photo-viewer").open, true);
+  assert.equal(s.element("#client-viewer-name").textContent, "first.jpg");
+  assert.equal(s.element("#client-viewer-position").textContent, "1 of 2");
+  assert.equal(s.element("#client-viewer-download").hidden, true);
+
+  await s.element("#client-viewer-zoom-in").emit("click");
+  assert.equal(s.element("#client-viewer-image").style.transform, "scale(1.5)");
+  await s.element("#client-viewer-next").emit("click");
+  assert.equal(s.element("#client-viewer-name").textContent, "second.jpg");
+  await s.element("#client-viewer-close").emit("click");
+  assert.equal(s.element("#client-photo-viewer").open, false);
+  assert.equal(firstOpener.focused, true);
 });

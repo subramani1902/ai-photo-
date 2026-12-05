@@ -295,6 +295,45 @@ class AccessRequest(BaseModel):
     favourites: StrictBool = True
 
 
+@router.get("/admin/events")
+def admin_events(admin: User = Depends(get_current_firebase_admin), db: Session = Depends(get_db)):
+    events = (db.query(Event.id, Event.event_name).filter_by(owner_id=admin.id)
+              .order_by(Event.id).all())
+    return {"events": [{"event_id": event.id, "event_name": event.event_name} for event in events]}
+
+
+@router.get("/admin/events/{event_id}/members")
+def admin_event_members(event_id: int, admin: User = Depends(get_current_firebase_admin),
+                        db: Session = Depends(get_db),
+                        store: ClientEventStore = Depends(get_client_event_store)):
+    event = db.query(Event.id).filter_by(id=event_id, owner_id=admin.id).one_or_none()
+    if event is None:
+        raise HTTPException(404, "Event not found.")
+    try:
+        records = store.members(event_id)
+    except EventAccessUnavailable:
+        raise HTTPException(503, "Unable to load event members.") from None
+    if len(records) > 500:
+        raise HTTPException(413, "This event has more than 500 access records. Manage a customer by account ID.")
+    members = []
+    for data in records:
+        if (not isinstance(data, dict) or data.get("active") is not True
+                or type(data.get("event_id")) is not int or data["event_id"] != event_id
+                or type(data.get("owner_id")) is not int or data["owner_id"] != admin.id):
+            continue
+        uid, expires_at, permissions = data.get("firebase_uid"), data.get("expires_at"), data.get("permissions")
+        if (not isinstance(uid, str) or not 1 <= len(uid) <= 128
+                or not isinstance(expires_at, datetime) or expires_at.tzinfo is None
+                or not isinstance(permissions, list) or "view" not in permissions
+                or not all(isinstance(value, str) and value in {"view", "download", "favourite"}
+                           for value in permissions)):
+            continue
+        members.append({"firebase_uid": uid, "expires_at": expires_at.isoformat(),
+                        "permissions": sorted(set(permissions))})
+    members.sort(key=lambda member: member["firebase_uid"])
+    return {"event_id": event_id, "members": members}
+
+
 @router.put("/admin/events/{event_id}/members/{uid}")
 def grant_client_event(event_id: int, uid: str, body: AccessRequest,
                         admin: User = Depends(get_current_firebase_admin), db: Session = Depends(get_db),

@@ -1,6 +1,6 @@
 # Native wedding flipbooks
 
-This feature adds `/albums.html`, `/album/<32-character-album-id>` and **Studio admin → Albums** to the existing site. It keeps the existing homepage, AI search, InsightFace, FAISS, event/QR routes, photo archive and camera importer.
+This feature adds `/albums.html`, `/album/<32-character-album-id>` and **Studio admin → Album Management** to the existing site. It keeps the existing homepage, AI search, InsightFace, FAISS, event/QR routes, photo archive and camera importer.
 
 ## Software and hosting
 
@@ -15,16 +15,22 @@ This feature adds `/albums.html`, `/album/<32-character-album-id>` and **Studio 
 
 ## Administrator workflow
 
-1. Sign in at `/admin/index.html#albums`. Album management requires a dedicated enabled `website_album_admins/{sha256(firebase_uid)}` role with `permission='manage_albums'`, matching verified email and Firebase UID. Homepage-photo permission alone does not grant access.
-2. Choose **Add album**, enter the title, customer names and event. New albums are private, unpublished, with PDF downloading disabled.
+1. Sign in at `/admin/index.html#albums`. Album management requires a dedicated enabled `website_album_admins/{sha256(firebase_uid)}` role with `permission='manage_albums'`, matching verified email and Firebase UID. Event listing/creation additionally requires the existing Firebase-to-local administrator binding. Homepage-photo permission alone does not grant access.
+2. Choose **Add album**, select one of your existing events or create one, then enter the album title and customer names. New albums are private, unpublished, with PDF downloading disabled. Find an existing customer by exact Firebase email or account ID; the server verifies that account is active and email-verified. The selected event ID and customer Firebase UID are stored with album metadata, and the server confirms the event belongs to the signed-in studio administrator. Assigned albums must remain private and cannot have an automatic expiry.
 3. Choose the upload format. **Completed spreads** divides each SmartAlbums export at its exact centre into two physical leaves; both halves are retained. **Individual pages** keeps each image as one leaf. No content is discarded or stretched. All display images use `object-fit: contain`.
 4. Select Automatic, Single page or Double-page spread viewing. Automatic shows desktop spreads and a single physical leaf on mobile. Zoom permits inspection of wide album photographs.
 5. Save settings, then upload JPEG/PNG/WebP pages, a cover, or a PDF. Image files are limited to 40 MB/80 megapixels. A PDF is limited to 80 MB and is converted sequentially using a local PDF.js worker, with at most a 5,000-pixel/16-megapixel canvas per source page. Larger exports can be supplied as JPEG spreads. Up to 500 physical pages and 200 albums are supported.
-6. Drag thumbnails or use Up/Down. **Save page order** before publishing. Removing pages or replacing a cover changes only the draft.
-7. Preview the actual native flipbook. Set an optional 8–128 character album password and expiry date. The password is stored only as an Argon2 hash; it is never returned to the browser.
+6. Preview page thumbnails, replace or remove individual pages, replace the cover, and drag thumbnails or use Up/Down. **Save page order** before publishing. These edits change only the draft; the published album remains unchanged until republished.
+7. Preview the actual native flipbook. Set an optional 8–128 character album password and, for unassigned share links or showcase albums, an optional expiry date. Assigned customer albums stay available until unpublished or moved to recoverable trash. The password is stored only as an Argon2 hash; it is never returned to the browser.
 8. Publish. Private publication permits customer access through its unique link; it does not put the album in the public collection. To showcase an album publicly, clear Private, save, and explicitly confirm permission before publishing.
 9. Generate a private sharing link. The random secret is in the URL fragment (`#key=...`), not API query strings. The server stores only its SHA-256 digest. Regenerating the link revokes the previous link and existing sessions. Share passwords separately. Do not place passwords or Firebase tokens in URLs.
 10. PDF downloading requires an uploaded source PDF and the explicit download setting. The browser requests a file-scoped 60-second download ticket. The server rechecks publication, expiry, access version and download permission before returning the PDF.
+
+## Customer album assignment and review
+
+Verified customers see their published assigned albums under **Client account → My wedding albums**. Opening an assigned album creates a six-hour, album-scoped session derived from the verified Firebase account; it is placed only in the URL fragment and is not sent in HTTP referrers. Reopen an album from Client account after the session expires. The account ID and internal event ID are private admin metadata and are not included in the public showcase or customer album manifest.
+
+Customers can leave a comment or correction request on a specific physical page and approve the current published version. Studio admins see new requests in **Studio admin → Albums → Customer review**, can mark them handled, and see pending counts in the album directory. A new publication creates a new approval version while preserving old comments for admin review. Notifications are in the admin UI; no email notification service is configured.
 
 Saving edits does not change the published snapshot. Publish again to release them. Unpublishing, link rotation and deleting revoke active customer access. Delete moves an album to recoverable trash; restoring returns it to an unpublished private draft, with old links invalidated and downloading disabled. This feature does not permanently purge private files or delete existing photos/customer/event records.
 

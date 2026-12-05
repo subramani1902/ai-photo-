@@ -4,16 +4,22 @@ from collections import OrderedDict, deque
 import hashlib
 from threading import Lock
 import time
+from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+from firebase_admin.exceptions import InvalidArgumentError, NotFoundError
 
-from app.dependencies.firebase_auth import get_current_firebase_principal
+from app.core.firebase import get_firebase_app, get_firebase_auth
+from app.database.db import get_db
+from app.database.models import Event, User
+from app.dependencies.firebase_auth import get_current_firebase_admin, get_current_firebase_principal
 from app.services.album_content import AlbumStore, admin_album, expired
 from app.services.album_media import AlbumError, MAX_IMAGE_BYTES, MAX_PDF_BYTES
 
@@ -79,9 +85,10 @@ class Revision(BaseModel):
 
 class SaveAlbum(Revision):
     album_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    event_id: int | None = Field(default=None, ge=1, strict=True)
     title: str = Field(min_length=1, max_length=100)
     customer_names: str = Field(default="", max_length=150)
-    event_name: str = Field(min_length=1, max_length=100)
+    event_name: str = Field(min_length=1, max_length=150)
     category: str = Field(default="traditional", max_length=20)
     event_date: str = Field(default="", max_length=10)
     description: str = Field(default="", max_length=400)
@@ -90,8 +97,14 @@ class SaveAlbum(Revision):
     private: bool = Field(default=True, strict=True)
     allow_download: bool = Field(default=False, strict=True)
     expires_on: str = Field(default="", max_length=10)
+    customer_uid: str = Field(default="", max_length=128)
     password_action: str = Field(default="keep", max_length=10)
     password: str = Field(default="", max_length=128)
+
+
+class CreateAlbumEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_name: str = Field(min_length=1, max_length=150)
 
 
 class PublishAlbum(Revision):
@@ -106,6 +119,84 @@ class RemovePage(Revision):
     page_id: str = Field(max_length=32)
 
 
+class CustomerReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    page_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    kind: Literal["comment", "correction"]
+    message: str = Field(min_length=1, max_length=2000)
+
+
+def customer_account(principal=Depends(get_current_firebase_principal)):
+    if (principal.claims.get("email_verified") is not True or principal.uid.startswith("gallery-client:")
+            or principal.claims.get("actor_type") == "gallery_client"):
+        raise HTTPException(403, "Verify your email before opening assigned albums.")
+    return principal
+
+
+def existing_customer(uid):
+    if not isinstance(uid, str) or not 1 <= len(uid) <= 128 or uid.startswith("gallery-client:"):
+        raise AlbumError("Choose an existing verified customer account.")
+    try:
+        account = get_firebase_auth().get_user(uid, app=get_firebase_app())
+    except InvalidArgumentError:
+        raise AlbumError("Choose an existing customer account ID.") from None
+    except NotFoundError:
+        raise AlbumError("Choose an existing verified customer account.", 404) from None
+    except Exception:
+        raise HTTPException(503, "Unable to verify the customer account. Try again.") from None
+    if account.disabled or account.email_verified is not True:
+        raise AlbumError("Choose an active customer account with a verified email.")
+    return account
+
+
+@router.get("/admin/events")
+def album_events(admin: User = Depends(get_current_firebase_admin), db: Session = Depends(get_db)):
+    events = db.query(Event.id, Event.event_name).filter_by(owner_id=admin.id).order_by(Event.id.desc()).all()
+    return {"events": [{"event_id": event.id, "event_name": event.event_name} for event in events]}
+
+
+@router.post("/admin/events")
+def create_album_event(data: CreateAlbumEvent, admin: User = Depends(get_current_firebase_admin),
+                       db: Session = Depends(get_db)):
+    event_name = data.event_name.strip()
+    if not event_name:
+        raise HTTPException(422, "Enter an event name.")
+    if db.query(Event.id).filter_by(owner_id=admin.id, event_name=event_name).first():
+        raise HTTPException(409, "You already have an event with this name.")
+    event = Event(event_name=event_name, owner_id=admin.id)
+    try:
+        db.add(event)
+        db.commit()
+        db.refresh(event)
+    except Exception:
+        db.rollback()
+        raise HTTPException(503, "The event could not be created. Check status before trying again.") from None
+    return {"event": {"event_id": event.id, "event_name": event.event_name}}
+
+
+@router.get("/admin/customers")
+def find_album_customer(query: str = Query(min_length=1, max_length=254)):
+    value = query.strip()
+    if not value or len(value) != len(query):
+        raise HTTPException(422, "Enter an exact customer email address or Firebase account ID.")
+    try:
+        auth = get_firebase_auth()
+        account = (auth.get_user_by_email(value, app=get_firebase_app()) if "@" in value
+                   else existing_customer(value))
+    except AlbumError:
+        raise
+    except InvalidArgumentError:
+        raise HTTPException(422, "Enter a valid exact customer email address or account ID.") from None
+    except NotFoundError:
+        raise HTTPException(404, "No existing account matches that email address.") from None
+    except Exception:
+        raise HTTPException(503, "Unable to search customer accounts. Try again.") from None
+    if account.disabled or account.email_verified is not True or not account.email:
+        raise HTTPException(422, "Choose an active customer account with a verified email.")
+    return {"customer": {"uid": account.uid, "email": account.email,
+                         "display_name": account.display_name or ""}}
+
+
 @router.get("/admin")
 def list_albums(store=Depends(store_for)):
     return perform(store.list)
@@ -117,8 +208,16 @@ def get_album(album_id: str, store=Depends(store_for)):
 
 
 @router.post("/save")
-def save_album(data: SaveAlbum, store=Depends(store_for)):
+def save_album(data: SaveAlbum, store=Depends(store_for), admin: User = Depends(get_current_firebase_admin),
+               db: Session = Depends(get_db)):
     fields = data.model_dump(exclude={"album_id", "revision", "password_action", "password"})
+    if data.customer_uid:
+        existing_customer(data.customer_uid)
+    if data.event_id is not None:
+        event = db.query(Event).filter_by(id=data.event_id, owner_id=admin.id).one_or_none()
+        if event is None:
+            raise HTTPException(404, "Choose an event owned by your studio account.")
+        fields["event_name"] = event.event_name
     return perform(lambda: store.save(fields, data.revision, data.album_id, password_action=data.password_action, password=data.password))
 
 
@@ -136,6 +235,14 @@ async def read_upload(file, maximum):
 async def upload_page(album_id: str, revision: int = Form(ge=1), file: UploadFile = File(), store=Depends(store_for)):
     data = await read_upload(file, MAX_IMAGE_BYTES)
     return await run_in_threadpool(lambda: perform(lambda: store.upload_image(album_id, revision, data, file.filename)))
+
+
+@router.put("/{album_id}/pages/{page_id}")
+async def replace_page(album_id: str, page_id: str, revision: int = Form(ge=1),
+                       file: UploadFile = File(), store=Depends(store_for)):
+    data = await read_upload(file, MAX_IMAGE_BYTES)
+    return await run_in_threadpool(
+        lambda: perform(lambda: store.replace_image(album_id, revision, page_id, data, file.filename)))
 
 
 @router.post("/{album_id}/cover")
@@ -158,6 +265,16 @@ def order_pages(album_id: str, data: OrderPages, store=Depends(store_for)):
 @router.post("/{album_id}/remove-page")
 def remove_page(album_id: str, data: RemovePage, store=Depends(store_for)):
     return perform(lambda: store.remove_page(album_id, data.revision, data.page_id))
+
+
+@router.get("/admin/{album_id}/review")
+def admin_album_reviews(album_id: str, store=Depends(store_for)):
+    return perform(lambda: store.admin_reviews(album_id))
+
+
+@router.post("/admin/{album_id}/reviews/{review_id}/resolve")
+def resolve_album_review(album_id: str, review_id: str, store=Depends(store_for)):
+    return perform(lambda: store.resolve_review(album_id, review_id))
 
 
 @router.post("/{album_id}/publish")
@@ -252,6 +369,17 @@ def open_album(album_id: str, data: OpenAlbum, request: Request):
     return perform(lambda: AlbumStore().open(album_id, data.share_token, data.password))
 
 
+@customer_router.get("/customer")
+def customer_albums(principal=Depends(customer_account)):
+    return perform(lambda: AlbumStore().customer_albums(principal.uid))
+
+
+@customer_router.post("/{album_id}/customer-open")
+def open_customer_album(album_id: str, request: Request, principal=Depends(customer_account)):
+    limit_open(request, album_id)
+    return perform(lambda: AlbumStore().open_customer_album(album_id, principal.uid))
+
+
 @customer_router.post("/{album_id}/resume")
 def resume_album(album_id: str, request: Request):
     def resume():
@@ -299,6 +427,41 @@ def pdf_ticket(album_id: str, request: Request):
         claims = store.tokens.verify(bearer(request))
         return {"ticket": store.tokens.issue({**claims, "kind": "pdf", "asset": settings["pdf_id"]}, seconds=60), "expires_in": 60}
     return perform(ticket)
+
+
+def customer_review_identity(album_id, request):
+    store = AlbumStore()
+    token = bearer(request)
+    store.access(album_id, token)
+    claims = store.tokens.verify(token)
+    uid = claims.get("customer_uid")
+    if not isinstance(uid, str) or not uid:
+        raise AlbumError("Open this assigned album from your verified customer account.", 403)
+    return store, uid
+
+
+@customer_router.get("/{album_id}/review")
+def customer_album_reviews(album_id: str, request: Request):
+    def reviews():
+        store, uid = customer_review_identity(album_id, request)
+        return store.customer_reviews(album_id, uid)
+    return perform(reviews)
+
+
+@customer_router.post("/{album_id}/review")
+def add_customer_album_review(album_id: str, data: CustomerReview, request: Request):
+    def add_review():
+        store, uid = customer_review_identity(album_id, request)
+        return store.add_customer_review(album_id, uid, data.page_id, data.kind, data.message)
+    return perform(add_review)
+
+
+@customer_router.post("/{album_id}/approve")
+def approve_customer_album(album_id: str, request: Request):
+    def approve():
+        store, uid = customer_review_identity(album_id, request)
+        return store.approve_customer_album(album_id, uid)
+    return perform(approve)
 
 
 @customer_router.get("/{album_id}/download")

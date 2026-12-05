@@ -11,6 +11,7 @@ const modeButtons = [$("#mode-sign-in"), $("#mode-register")];
 const gallery = createClientGallery({ client, onClose: () => $(".account-intro").hidden = false });
 let busy = true, mode = "sign-in", verificationPending = false;
 let adminProbe = 0;
+let albumProbe = 0, albumConnection;
 
 async function showAdminTools(user) {
   const version = ++adminProbe, link = $("#studio-admin-tools");
@@ -25,6 +26,65 @@ async function showAdminTools(user) {
     });
     if (version === adminProbe && response.ok) link.hidden = false;
   } catch { /* Client gallery sign-in remains usable when studio management is offline. */ }
+}
+
+async function customerAlbumRequest(path, method = "GET") {
+  const { default: config } = await import("./firebase-config.js");
+  albumConnection ??= createStudioConnection({ configuration: config });
+  const token = await client.getIdToken();
+  const origin = await albumConnection.resolve(token);
+  const response = await fetch(origin + "/api/albums" + path, {
+    method, cache: "no-store",
+    headers: { Authorization: "Bearer " + token },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : "Your albums are temporarily unavailable.");
+  }
+  return response.json();
+}
+
+async function loadCustomerAlbums(user) {
+  const version = ++albumProbe, panel = $("#customer-albums");
+  const list = $("#customer-album-list"), status = $("#customer-albums-message");
+  panel.hidden = !user?.emailVerified;
+  list.replaceChildren();
+  if (!user?.emailVerified) return;
+  status.textContent = "Checking for your published albums…";
+  try {
+    const result = await customerAlbumRequest("/customer");
+    if (version !== albumProbe) return;
+    for (const album of result.albums) {
+      const item = document.createElement("li"), details = document.createElement("div");
+      const title = document.createElement("strong"), event = document.createElement("small");
+      const open = document.createElement("button");
+      title.textContent = album.title;
+      event.textContent = `${album.event_name} · ${album.page_count} pages`;
+      open.type = "button";
+      open.textContent = "Open album";
+      open.addEventListener("click", async () => {
+        if (open.disabled || version !== albumProbe) return;
+        open.disabled = true;
+        status.textContent = "Opening your private album…";
+        try {
+          const userNow = await client.getCurrentUser();
+          if (!userNow?.emailVerified || userNow.uid !== user.uid) throw new Error("Sign in again to open this album.");
+          const manifest = await customerAlbumRequest(`/${encodeURIComponent(album.id)}/customer-open`, "POST");
+          if (version === albumProbe) location.assign(`/album/${encodeURIComponent(album.id)}#customer-session=${encodeURIComponent(manifest.session)}`);
+        } catch (error) {
+          if (version === albumProbe) status.textContent = error.message || "Unable to open this album.";
+          open.disabled = false;
+        }
+      });
+      details.append(title, event);
+      item.append(details, open);
+      list.append(item);
+    }
+    status.textContent = result.albums.length ? "Private albums assigned to your account." : "No published albums have been assigned to your account yet.";
+  } catch (error) {
+    if (version === albumProbe) status.textContent = error.message || "Your albums are temporarily unavailable.";
+  }
 }
 
 function setBusy(value) {
@@ -67,6 +127,7 @@ async function showAccount() {
   $("#event-form").hidden = verificationPending;
   password.value = confirmation.value = "";
   void showAdminTools(user);
+  void loadCustomerAlbums(user);
   return user;
 }
 

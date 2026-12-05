@@ -8,7 +8,7 @@
   <script src="/vendor/page-flip/page-flip.browser.js" defer></script><script type="module" src="/flipbook.js"></script>
 </head>
 <body>
-  <header class="reader-topbar"><a class="reader-brand" href="/">SM Photography<small>THE ALBUM COLLECTION</small></a><a href="/albums.html">All albums</a></header>
+  <header class="reader-topbar"><a class="reader-brand" href="/">SM Photography<small>THE ALBUM COLLECTION</small></a><nav aria-label="Album navigation"><a href="/account.html">Client account</a><a href="/albums.html">All albums</a></nav></header>
   <main>
     <section id="album-gate" class="album-gate" aria-labelledby="gate-title"><span class="gate-monogram" aria-hidden="true">sm.</span><p class="reader-eyebrow">A STORY TO RETURN TO</p><h1 id="gate-title">Your memories.<br><em>Beautifully kept.</em></h1><div id="album-loading" class="album-loading" aria-hidden="true"></div><p id="album-access-message" role="status">Opening your album…</p><form id="album-password-form" hidden><label>Album password<input id="album-password" type="password" autocomplete="current-password" maxlength="128" required></label><button type="submit">Open album</button></form><button id="retry-album" type="button" hidden>Try again</button></section>
     <section id="flipbook-reader" class="flipbook-reader" aria-labelledby="album-title" hidden>
@@ -17,6 +17,23 @@
       <p id="flipbook-status" class="flipbook-status" role="status" aria-live="polite"></p>
       <nav class="book-toolbar" aria-label="Album controls"><div class="page-controls"><button id="previous-page" type="button" aria-label="Previous page">Previous</button><label class="page-jump"><span class="sr-only">Go to page</span><input id="page-jump" type="number" min="1" value="1" inputmode="numeric"><span id="page-total"></span></label><button id="next-page" type="button" aria-label="Next page">Next</button></div><div class="view-controls"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="reset-zoom" type="button" aria-label="Reset zoom">100%</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="toggle-thumbnails" type="button" aria-expanded="false" aria-controls="book-thumbnails">Pages</button><button id="fullscreen-album" type="button">Fullscreen</button><button id="download-album" type="button" hidden>Download PDF</button></div></nav>
       <div id="book-thumbnails" class="book-thumbnails" aria-label="Jump to an album page" hidden></div>
+      <section id="album-review" class="album-review" aria-labelledby="album-review-title" hidden>
+        <h2 id="album-review-title">Your album review</h2>
+        <p id="album-review-status" role="status" aria-live="polite"></p>
+        <form id="album-review-form">
+          <label>Album page<select id="album-review-page" required></select></label>
+          <label>Comment or correction request<textarea id="album-review-message" maxlength="2000" required></textarea></label>
+          <div class="album-review-actions">
+            <button type="submit" value="comment">Leave comment</button>
+            <button type="submit" value="correction">Request correction</button>
+          </div>
+        </form>
+        <div class="album-approval">
+          <p id="album-approval-status"></p>
+          <button id="album-approve" type="button">Approve this album</button>
+        </div>
+        <ul id="album-review-list"></ul>
+      </section>
       <p class="reader-instructions">Drag a page corner, tap a page, or swipe to turn. Use Previous and Next, or your keyboard’s arrow keys. Zoom in to explore a photograph.</p>
     </section>
   </main>

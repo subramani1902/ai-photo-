@@ -45,10 +45,11 @@
       </div>
       <nav class="studio-navigation" aria-label="Studio admin sections">
         <button type="button" data-panel="clients" aria-controls="clients" hidden>Clients</button>
+        <button type="button" data-panel="event-access" aria-controls="event-access" hidden>Event access</button>
         <button type="button" data-panel="billing" aria-controls="billing" hidden>Payments &amp; invoices</button>
         <button type="button" data-panel="packages" aria-controls="packages" hidden>Wedding packages</button>
         <button type="button" data-panel="homepage-manager" aria-controls="homepage-manager" hidden>Homepage photos</button>
-        <button type="button" data-panel="album-manager" aria-controls="album-manager" hidden>Albums</button>
+        <button type="button" data-panel="album-manager" aria-controls="album-manager" hidden>Album Management</button>
       </nav>
 
       <section id="clients" class="studio-panel" aria-labelledby="clients-title" hidden>
@@ -106,6 +107,34 @@
             </div>
             <p id="client-save-status" class="account-message" role="status"></p>
           </form>
+        </div>
+      </section>
+
+      <section id="event-access" class="studio-panel" aria-labelledby="event-access-title" hidden>
+        <div class="studio-heading">
+          <div>
+            <h2 id="event-access-title">Customer event access</h2>
+            <p class="studio-hint">Share existing event folders with verified customer accounts. Access stays private and can be revoked at any time.</p>
+          </div>
+          <button id="reload-event-access" class="selection-button" type="button">Refresh</button>
+        </div>
+        <p id="event-access-message" class="account-message" role="status"></p>
+        <div class="studio-layout">
+          <form id="event-access-form" class="studio-card studio-form">
+            <h3>Grant event access</h3>
+            <label>Event folder<select id="access-event" required></select></label>
+            <label>Customer Firebase account ID<input id="access-uid" required maxlength="128" autocomplete="off"></label>
+            <p class="studio-hint">Customers can find their account ID under “Your account ID” on the Client account page. The current event record has no event date, so the default expiry is seven days from today; choose a later expiry only for an approved extension.</p>
+            <label>Access expires at<input id="access-expiry" type="datetime-local" required></label>
+            <label class="album-control-check"><input id="access-downloads" type="checkbox" checked>Allow photo downloads</label>
+            <label class="album-control-check"><input id="access-favourites" type="checkbox" checked>Allow favourites</label>
+            <button id="save-event-access" class="primary studio-action" type="submit">Save event access</button>
+          </form>
+          <section class="studio-card studio-directory" aria-label="Current event members">
+            <h3>Current members</h3>
+            <p id="event-access-members-status" class="studio-hint" role="status"></p>
+            <ul id="event-access-members"></ul>
+          </section>
         </div>
       </section>
 
@@ -181,8 +210,8 @@
       </section>
 
       <section id="album-manager" class="studio-panel" aria-labelledby="album-manager-title" hidden>
-        <div class="studio-heading"><h2 id="album-manager-title">Traditional albums</h2><div class="studio-form-actions"><a href="../albums.html" class="selection-button" target="_blank" rel="noopener noreferrer">View Albums page</a><button id="add-album" class="primary studio-action" type="button" disabled>Add album</button></div></div>
-        <p class="studio-hint">Create a private wedding flipbook from SmartAlbums JPEG pages, spreads or a PDF. Publish when ready, then share a private link or choose a public showcase.</p>
+        <div class="studio-heading"><h2 id="album-manager-title">Album Management</h2><div class="studio-form-actions"><a href="../albums.html" class="selection-button" target="_blank" rel="noopener noreferrer">View Albums page</a><button id="add-album" class="primary studio-action" type="button" disabled>Add album</button></div></div>
+        <p class="studio-hint">Select a verified customer account and one of your existing wedding events, then prepare a private SmartAlbums flipbook. Published assigned albums remain available until you archive them.</p>
         <p id="album-admin-message" class="account-message" role="status"></p>
         <div class="studio-layout">
           <section class="studio-card studio-directory" aria-label="Album directory">
@@ -196,15 +225,22 @@
           <form id="album-admin-form" class="studio-card studio-form album-admin-form" aria-label="Album details" hidden>
             <h3 id="album-editor-title">New album</h3>
             <label>Album title<input name="title" maxlength="100" required placeholder="For example, a wedding story"></label>
-            <label>Event name<input name="event_name" maxlength="100" required placeholder="Name of the celebration"></label>
+            <div class="studio-fields"><label>Find an existing verified customer<input id="album-customer-query" maxlength="254" autocomplete="off" placeholder="Customer email address or account ID"></label><button id="album-find-customer" class="selection-button" type="button">Find customer</button></div>
+            <label>Assigned customer account<select name="customer_uid" id="album-customer-select"><option value="">Not assigned to a customer account</option></select></label>
+            <p id="album-customer-status" class="studio-hint" role="status">Only existing active accounts with verified email can be assigned.</p>
             <label>Customer names<input name="customer_names" maxlength="150" placeholder="Names shown inside the private album"></label>
+            <label>Wedding event<select name="event_id" id="album-event-select" required><option value="">Choose an existing event</option></select></label>
+            <div class="studio-fields"><label>New event name<input id="album-create-event-name" maxlength="150" placeholder="Create a new event"></label><button id="album-create-event" class="selection-button" type="button">Create event</button></div>
+            <p id="album-event-status" class="studio-hint" role="status">Events are scoped to your existing studio account.</p>
+            <label>Event name<input name="event_name" id="album-event-name" maxlength="150" required readonly></label>
             <div class="studio-fields"><label>Occasion<select name="category"><option value="traditional">Traditional</option><option value="wedding">Wedding</option><option value="reception">Reception</option><option value="engagement">Engagement</option><option value="celebration">Celebrations</option><option value="other">Other events</option></select></label><label>Event date (optional)<input name="event_date" type="date"></label></div>
             <div class="studio-fields"><label>Upload format<select name="source_layout"><option value="spreads">Completed spreads (such as 12×36)</option><option value="pages">Individual album pages</option></select></label><label>Viewer layout<select name="display_mode"><option value="auto">Automatic: desktop spreads, mobile pages</option><option value="single">Single page</option><option value="double">Double-page spread</option></select></label></div>
             <p class="studio-hint">Completed spreads are divided at their exact centre for page turns. Both halves are retained without stretching. Layout applies to new uploads.</p>
             <label>Short description (optional)<textarea name="description" rows="3" maxlength="400"></textarea></label>
             <label class="album-control-check"><input name="private" type="checkbox" checked>Private album — require its unique sharing link</label>
             <label class="album-control-check"><input name="allow_download" type="checkbox">Allow customers to download the uploaded PDF</label>
-            <label>Access expires on (optional)<input name="expires_on" type="date"></label>
+            <label id="album-expiry-control">Access expires on (optional)<input name="expires_on" type="date"></label>
+            <p id="album-expiry-status" class="studio-hint">Assigned customer albums do not expire automatically; archive or move them to trash to revoke access.</p>
             <div class="studio-fields"><label>Album password<select name="password_action" id="album-password-action"><option value="keep">Keep current password setting</option><option value="set">Set a password</option><option value="remove">Remove password</option></select></label><label id="album-new-password-label" hidden>New album password<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128"></label></div>
             <p id="album-password-status" class="studio-hint"></p>
             <p id="album-draft-status" class="studio-hint"></p>
@@ -220,6 +256,11 @@
             <p class="studio-hint">Drag pages to reorder, or use the Up and Down buttons. Deleted albums stay recoverable; their private files are retained.</p>
             <div id="album-share-panel" hidden><label>Private album link<input id="album-share-url" type="text" readonly></label><button id="copy-album-link" class="selection-button" type="button">Copy link</button><p class="studio-hint">The link works after publishing. Generating another link revokes the previous one. Share the album password separately.</p></div>
             <button id="sync-album-showcase" class="selection-button" type="button" hidden>Refresh public album listing</button>
+            <section id="album-review-panel" class="album-review-admin" aria-labelledby="album-review-admin-title" hidden>
+              <div class="studio-heading"><h3 id="album-review-admin-title">Customer review</h3><button id="reload-album-review" class="selection-button" type="button">Refresh</button></div>
+              <p id="album-review-admin-status" class="studio-hint" role="status"></p>
+              <ul id="album-review-admin-list" class="album-review-admin-list"></ul>
+            </section>
           </section>
         </div>
       </section>

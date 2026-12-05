@@ -18,6 +18,7 @@ from app.core.firebase_tokens import FirebasePrincipal
 from app.database.db import Base, get_db
 from app.database.models import Event, Face, Photo, User
 from app.dependencies.firebase_auth import get_current_firebase_principal
+from app.dependencies.firebase_auth import get_current_firebase_admin
 from app.services.client_event_access import (
     EventAccessDenied, EventAccessUnavailable, get_client_event_store, member_document_id, verify_event_permission,
 )
@@ -47,6 +48,9 @@ class MemoryPermissions:
             raise EventAccessDenied()
         favourites = self.selected.setdefault((event_id, uid), set())
         favourites.add(photo_id) if selected else favourites.discard(photo_id)
+
+    def members(self, event_id):
+        return [data for (member_event_id, _), data in self.data.items() if member_event_id == event_id]
 
 
 class PermissionTests(unittest.TestCase):
@@ -96,6 +100,7 @@ class ClientGalleryTests(unittest.TestCase):
         self.app.include_router(client_events.router)
         self.app.dependency_overrides[get_db] = lambda: self.db
         self.app.dependency_overrides[get_current_firebase_principal] = lambda: self.principal
+        self.app.dependency_overrides[get_current_firebase_admin] = lambda: self.db.get(User, 1)
         self.app.dependency_overrides[get_client_event_store] = lambda: self.store
         self.cache = patch.object(client_events, "PREVIEW_ROOT", self.root / "previews")
         self.cache.start()
@@ -210,6 +215,23 @@ class ClientGalleryTests(unittest.TestCase):
             response = self.http.get(self.url)
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("PRIVATE", response.text)
+
+    def test_admin_event_listing_and_member_access_are_owner_scoped(self):
+        self.store.data[(1, "alice")] = permission_data()
+        self.store.data[(2, "bob")] = permission_data("bob", 2, 2)
+        events = self.http.get("/api/firebase/admin/events")
+        self.assertEqual(events.status_code, 200)
+        self.assertEqual(events.json()["events"], [{"event_id": 1, "event_name": "Private wedding"}])
+        members = self.http.get("/api/firebase/admin/events/1/members")
+        self.assertEqual(members.status_code, 200)
+        self.assertEqual(members.json()["members"][0]["firebase_uid"], "alice")
+        self.assertEqual(self.http.get("/api/firebase/admin/events/2/members").status_code, 404)
+
+    def test_admin_member_listing_fails_closed_when_access_store_is_unavailable(self):
+        with patch.object(self.store, "members", side_effect=EventAccessUnavailable("secret")):
+            response = self.http.get("/api/firebase/admin/events/1/members")
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("secret", response.text)
 
 
 if __name__ == "__main__":

@@ -32,7 +32,17 @@ Base: current HTTPS origin from Firestore document `website_runtime/photo_api`. 
 | `GET /api/firebase/events/{event_id}/photos/{photo_id}/download` | Same plus download permission |
 | `PUT /api/firebase/events/{event_id}/photos/{photo_id}/favourite` | Authenticated authorized client; favourite selection |
 | `POST /api/firebase/events/{event_id}/download-zip` | Authorized client; bounded selection and download permission |
+| `GET /api/firebase/admin/events` | Explicit administrator binding; returns only owned events |
+| `GET /api/firebase/admin/events/{event_id}/members` | Event owner; returns active member IDs, expiry and permissions |
 | `PUT`, `DELETE /api/firebase/admin/events/{event_id}/members/{uid}` | Explicit administrator binding; changes event membership |
+| `GET`, `POST /api/firebase/albums/admin/events` | Album manager role plus explicit Firebase-admin binding; lists or creates only events owned by that admin |
+| `GET /api/firebase/albums/admin/customers?query={email_or_uid}` | Album manager role; exact lookup of an existing active Firebase account with verified email |
+| `POST /api/firebase/albums/save` | Album manager role; validates the selected customer and owner-scoped event before saving metadata |
+| `PUT /api/firebase/albums/{album_id}/pages/{page_id}` | Album manager role; replaces one draft image while preserving its page position |
+
+Album assignment metadata remains in the existing private album catalogue; media remains in the existing private local storage directory and is delivered through scoped server sessions. These endpoints do not use Supabase Storage or Supabase RLS.
+
+Studio admin → **Event access** uses these routes to grant, inspect and revoke existing Firebase customer accounts. New grants default to seven days from the time the form is opened. The current local `Event` record has no event date or time zone, so this is not event-date-based enforcement; admins can still set a later expiry for an approved extension. Do not treat this default as a substitute for the event-date policy in the proposed cloud API.
 
 Connection recovery retries a failed **GET** only when discovery supplies a different valid origin. It never automatically replays uploads, publication, payments or other writes after a lost response. Admins stay signed in on transport failure and can select **Connect again**; authorization denial still signs them out.
 

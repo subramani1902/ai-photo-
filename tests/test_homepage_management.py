@@ -102,6 +102,7 @@ class HomepageManagementTests(unittest.TestCase):
             self.assertFalse((stage / "online/.env").exists())
             self.assertFalse((stage / "online/private-key.json").exists())
             self.assertTrue((stage / "online/studio-connection.mjs").is_file())
+            self.assertTrue((stage / "online/admin/event-access.js").is_file())
 
             # An ordinary checkout/deployment still has the approved photo even
             # when the studio's private rendition cache is unavailable.

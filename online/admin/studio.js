@@ -6,6 +6,7 @@ import { createClientManager } from "./clients.js";
 import { createPackageManager } from "./packages.js";
 import { createBillingManager } from "./billing.js";
 import { createAlbumManager } from "./albums.js";
+import { createEventAccessManager } from "./event-access.js";
 
 const $ = selector => document.querySelector(selector);
 const client = createFirebaseClient({ context: "admin" });
@@ -51,8 +52,10 @@ async function request(path, options = {}) {
 }
 
 const studioRequest = async (path, options) => (await request(studioPath + path, options)).json();
+const firebaseRequest = async (path, options) => (await request("/api/firebase" + path, options)).json();
 const managers = {
   clients: createClientManager(studioRequest, id => selectPanel("billing", id)),
+  "event-access": createEventAccessManager(firebaseRequest),
   billing: createBillingManager(studioRequest),
   packages: createPackageManager(studioRequest),
   "homepage-manager": createHomepageManager((path, options) => request(homepagePath + path, options)),

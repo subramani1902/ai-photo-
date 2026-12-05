@@ -55,6 +55,11 @@
         <div id="signed-in" hidden>
           <div class="card-heading"><h2>You’re signed in.</h2><span class="sparkle" aria-hidden="true">✓</span></div>
           <p id="account-identity" class="card-copy"></p>
+          <section id="customer-albums" class="customer-albums" hidden aria-labelledby="customer-albums-title">
+            <h3 id="customer-albums-title">My wedding albums</h3>
+            <p id="customer-albums-message" class="account-message" role="status" aria-live="polite"></p>
+            <ul id="customer-album-list"></ul>
+          </section>
           <div id="email-verification" class="verification-notice" hidden>
             <p>Verify your email address before opening your event photos.</p>
             <button id="send-verification" class="text-button" type="button">Send verification email</button>
@@ -92,5 +97,28 @@
       <button id="client-load-more" class="primary client-load-more" type="button" hidden>Load more photos</button>
     </section>
   </main>
+  <dialog id="client-photo-viewer" class="client-photo-viewer" aria-label="Photo viewer">
+    <div class="client-photo-viewer-bar">
+      <span id="client-viewer-name"></span>
+      <button id="client-viewer-close" type="button" aria-label="Close photo viewer">Close</button>
+    </div>
+    <div class="client-photo-viewer-stage">
+      <img id="client-viewer-image" alt="">
+    </div>
+    <p id="client-viewer-status" class="account-message" role="status" aria-live="polite"></p>
+    <div class="client-photo-viewer-controls" aria-label="Photo viewer controls">
+      <button id="client-viewer-previous" type="button" aria-label="Previous photo">Previous</button>
+      <span id="client-viewer-position" aria-live="polite"></span>
+      <button id="client-viewer-next" type="button" aria-label="Next photo">Next</button>
+      <span class="client-viewer-zoom-controls">
+        <button id="client-viewer-zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="client-viewer-reset-zoom" type="button" aria-label="Reset zoom">100%</button>
+        <button id="client-viewer-zoom-in" type="button" aria-label="Zoom in">+</button>
+      </span>
+      <button id="client-viewer-fullscreen" type="button">Full screen</button>
+      <button id="client-viewer-download" class="primary" type="button" hidden>Download photo</button>
+    </div>
+    <p class="client-photo-viewer-help">Use the arrow keys to navigate. Zoomed photos can be panned.</p>
+  </dialog>
 </body>
 </html>

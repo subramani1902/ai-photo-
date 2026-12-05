@@ -79,7 +79,7 @@ async function studioHarness() {
       addEventListener(type, handler) { this.handlers.set(type, handler); }, querySelector: element });
     return elements.get(selector);
   }
-  const panels = ["clients", "billing", "packages", "homepage-manager", "album-manager"].map(name => Object.assign(element("nav-" + name), { dataset: { panel: name } }));
+  const panels = ["clients", "event-access", "billing", "packages", "homepage-manager", "album-manager"].map(name => Object.assign(element("nav-" + name), { dataset: { panel: name } }));
   element("#studio-workspace").hidden = true;
   const state = { user: null, signOuts: 0, offline: false, origin: oldOrigin, fetches: [], failFetch: false, status: 200 };
   const client = { getIdToken: async () => "test-id-token", getCurrentUser: async () => state.user,
@@ -93,7 +93,7 @@ async function studioHarness() {
       if (options?.refresh) state.origin = newOrigin;
       return state.origin;
     } }),
-    ...Object.fromEntries(["createClientManager", "createPackageManager", "createBillingManager", "createHomepageManager", "createAlbumManager"]
+    ...Object.fromEntries(["createClientManager", "createEventAccessManager", "createPackageManager", "createBillingManager", "createHomepageManager", "createAlbumManager"]
       .map(name => [name, () => ({ open() {}, reset() {}, isDirty: () => false })])),
     fetch: async (url, options) => {
       state.fetches.push([url, options]);

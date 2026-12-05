@@ -4,7 +4,7 @@ import { createPageCache, fitBook, pageWindow, validateFlipbook } from "./flipbo
 
 const $ = selector => document.querySelector(selector), stage = $("#book-stage"), space = $("#book-zoom-space");
 const id = new URL(location.href).pathname.match(/^\/album\/([a-f0-9]{32})\/?$/)?.[1] || new URLSearchParams(location.search).get("id");
-const fragment = new URLSearchParams(location.hash.slice(1)), key = fragment.get("key") || "", previewToken = fragment.get("preview");
+const fragment = new URLSearchParams(location.hash.slice(1)), key = fragment.get("key") || "", previewToken = fragment.get("preview"), customerSession = fragment.get("customer-session");
 const connection = createStudioConnection({ configuration, publicMetadata: true });
 let album, session, password = "", flip, leaves = [], index = 0, zoom = 1, dimensions, resizeTimer, generation = 0, hydration = 0, loading = false, thumbObserver, refreshing;
 
@@ -15,7 +15,7 @@ async function request(path, { method = "GET", data, authenticated = true, retry
   catch { connection.invalidate(); throw new Error("The studio connection is temporarily unavailable. Please try again."); }
   if (response.status === 401 && authenticated && retry && session) {
     if (!refreshing) refreshing = (async () => {
-      const renewal = previewToken ? await request("/resume", { method: "POST", retry: false }) : await request("/open", { method: "POST", data: { share_token: key, password }, authenticated: false, retry: false });
+      const renewal = previewToken || customerSession ? await request("/resume", { method: "POST", retry: false }) : await request("/open", { method: "POST", data: { share_token: key, password }, authenticated: false, retry: false });
       const renewed = await renewal.json(); validateFlipbook(renewed); session = renewed.session;
     })().finally(() => { refreshing = undefined; });
     await refreshing;
@@ -23,7 +23,10 @@ async function request(path, { method = "GET", data, authenticated = true, retry
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({})), detail = body.detail;
-    const error = new Error(typeof detail === "string" ? detail : detail?.message || "The album could not be opened."); error.code = detail?.code; error.status = response.status; throw error;
+    const message = customerSession && response.status === 401
+      ? "Your assigned-album session expired. Return to Client account and open the album again."
+      : typeof detail === "string" ? detail : detail?.message || "The album could not be opened.";
+    const error = new Error(message); error.code = detail?.code; error.status = response.status; throw error;
   }
   return response;
 }
@@ -34,6 +37,29 @@ function controls() {
   $("#previous-page").disabled = index <= 0; $("#next-page").disabled = index >= leaves.length - 1;
   $("#page-jump").value = index + 1; $("#page-jump").max = leaves.length; $("#page-total").textContent = "/ " + leaves.length;
   for (const button of $("#book-thumbnails").querySelectorAll("button")) { if (Number(button.dataset.index) === index) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current"); }
+}
+async function loadCustomerReview() {
+  const status = $("#album-review-status"), list = $("#album-review-list");
+  status.textContent = "Loading your review…";
+  list.replaceChildren();
+  try {
+    const data = await (await request("/review")).json();
+    for (const review of data.reviews) {
+      const item = document.createElement("li"), heading = document.createElement("strong");
+      const message = document.createElement("p"), state = document.createElement("small");
+      heading.textContent = `${review.kind === "correction" ? "Correction request" : "Comment"} · ${review.page_name}`;
+      message.textContent = review.message;
+      state.textContent = review.resolved ? "Handled by the studio" : "Waiting for the studio";
+      item.append(heading, message, state);
+      list.append(item);
+    }
+    const approvalStatus = $("#album-approval-status"), approve = $("#album-approve");
+    approve.disabled = data.approved;
+    approvalStatus.textContent = data.approved ? "You approved this published version." : "When your album is ready, approve this published version.";
+    status.textContent = data.reviews.length ? "Your comments and requests are saved with this album." : "You can leave feedback for a specific page.";
+  } catch (error) {
+    status.textContent = error.message || "Unable to load your album review.";
+  }
 }
 function setZoom(value) {
   zoom = Math.min(3, Math.max(1, value));
@@ -115,15 +141,22 @@ async function open() {
   $("#album-loading").hidden = false; $("#retry-album").hidden = true; $("#album-access-message").textContent = "Opening your album…";
   try {
     if (!/^[a-f0-9]{32}$/.test(id || "")) throw new Error("Open the album link shared by SM Photography.");
-    if (previewToken) session = previewToken;
-    const response = previewToken ? await request("/resume", { method: "POST", retry: false }) : await request("/open", { method: "POST", data: { share_token: key, password }, authenticated: false });
+    if (previewToken || customerSession) session = previewToken || customerSession;
+    const response = previewToken || customerSession ? await request("/resume", { method: "POST", retry: false }) : await request("/open", { method: "POST", data: { share_token: key, password }, authenticated: false });
     const manifest = await response.json(); album = validateFlipbook(manifest); session = manifest.session;
+    if (customerSession) history.replaceState(null, "", location.pathname);
     if (!album.pages.length) throw new Error("This album has no pages yet. Upload pages in Studio admin, then open a new preview.");
     if (!window.St?.PageFlip) throw new Error("The album animation library could not load. Refresh the page to try again.");
     $("#album-title").textContent = album.title; $("#album-event").textContent = album.event_name; $("#album-customers").textContent = album.customer_names; document.title = album.title + " · SM Photography";
     $("#album-preview-label").hidden = !album.preview; $("#download-album").hidden = !album.allow_download || !album.has_pdf;
+    $("#album-review").hidden = !customerSession;
+    $("#album-review-page").replaceChildren();
+    for (const [index, page] of album.pages.entries()) {
+      const option = document.createElement("option"); option.value = page.id; option.textContent = `Page ${index + 1} · ${page.name}`; $("#album-review-page").append(option);
+    }
     leaves = [{ ...(album.cover || {}), hard: true }, ...album.pages, { hard: true, back: true }];
     $("#album-gate").hidden = true; $("#flipbook-reader").hidden = false; build(); thumbnails();
+    if (customerSession) await loadCustomerReview();
   } catch (error) {
     $("#album-access-message").textContent = error.message;
     $("#album-password-form").hidden = error.code !== "PASSWORD_REQUIRED"; $("#retry-album").hidden = error.code === "PASSWORD_REQUIRED";
@@ -138,6 +171,38 @@ $("#zoom-in").addEventListener("click", () => setZoom(zoom + .5)); $("#zoom-out"
 $("#toggle-thumbnails").addEventListener("click", () => { $("#book-thumbnails").hidden = !$("#book-thumbnails").hidden; $("#toggle-thumbnails").setAttribute("aria-expanded", String(!$("#book-thumbnails").hidden)); });
 $("#fullscreen-album").addEventListener("click", async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await $("#flipbook-reader").requestFullscreen(); } catch { $("#flipbook-status").textContent = "Fullscreen isn’t available in this browser. You can still zoom into your album."; } });
 $("#download-album").addEventListener("click", async () => { try { const data = await (await request("/download-ticket", { method: "POST" })).json(); const origin = await connection.resolve(); const link = document.createElement("a"); link.href = origin + `/api/albums/${id}/download?ticket=` + encodeURIComponent(data.ticket); link.rel = "noopener noreferrer"; link.referrerPolicy = "no-referrer"; link.download = album.title + ".pdf"; document.body.append(link); link.click(); link.remove(); } catch (error) { $("#flipbook-status").textContent = error.message; } });
+$("#album-review-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const kind = event.submitter?.value || "comment";
+  if (!customerSession || !["comment", "correction"].includes(kind)) return;
+  const message = $("#album-review-message"), buttons = [...event.currentTarget.querySelectorAll("button")];
+  if (!message.value.trim() || message.value.length > 2000) return;
+  buttons.forEach(button => button.disabled = true);
+  $("#album-review-status").textContent = "Sending your feedback…";
+  try {
+    await request("/review", { method: "POST", data: {
+      page_id: $("#album-review-page").value, kind, message: message.value,
+    } });
+    message.value = "";
+    $("#album-review-status").textContent = "Your feedback was sent to the studio.";
+    await loadCustomerReview();
+  } catch (error) {
+    $("#album-review-status").textContent = error.message || "Unable to send your feedback.";
+  } finally { buttons.forEach(button => button.disabled = false); }
+});
+$("#album-approve").addEventListener("click", async () => {
+  if (!customerSession || $("#album-approve").disabled
+      || !window.confirm("Approve this published album version?")) return;
+  $("#album-approve").disabled = true;
+  $("#album-review-status").textContent = "Recording your approval…";
+  try {
+    await request("/approve", { method: "POST" });
+    await loadCustomerReview();
+  } catch (error) {
+    $("#album-approve").disabled = false;
+    $("#album-review-status").textContent = error.message || "Unable to record approval.";
+  }
+});
 window.addEventListener("keydown", event => { if (!flip || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return; if (event.key === "ArrowRight") { event.preventDefault(); setZoom(1); flip.flipNext(); } if (event.key === "ArrowLeft") { event.preventDefault(); setZoom(1); flip.flipPrev(); } });
 let pan;
 stage.addEventListener("pointerdown", event => { if (zoom > 1 && event.pointerType === "mouse") { pan = { x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop }; stage.setPointerCapture(event.pointerId); stage.classList.add("is-panning"); } });

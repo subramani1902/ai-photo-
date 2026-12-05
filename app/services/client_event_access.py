@@ -88,6 +88,14 @@ class ClientEventStore:
         except Exception:
             raise EventAccessUnavailable("Unable to revoke event access.") from None
 
+    def members(self, event_id):
+        try:
+            collection = (self.client.collection("client_event_access").document(str(event_id))
+                          .collection("members"))
+            return [snapshot.to_dict() for snapshot in collection.limit(501).stream(timeout=10)]
+        except Exception:
+            raise EventAccessUnavailable("Unable to load event members.") from None
+
     def favourites(self, uid, event_id):
         try:
             documents = self.member(event_id, uid).collection("favourites").limit(10000).stream(timeout=10)

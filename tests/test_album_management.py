@@ -12,8 +12,10 @@ from PIL import Image
 
 from app.api import albums
 from app.core.firebase_tokens import FirebasePrincipal
+from app.dependencies.firebase_auth import get_current_firebase_admin, get_current_firebase_principal
 from app.photo_gateway import app
-from app.services.album_content import AlbumStore
+from app.database.db import get_db
+from app.services.album_content import AlbumStore, clean_settings
 from app.services.album_media import AlbumError, AlbumMedia, AlbumTokens
 from app.services.homepage_content import admin_document_id
 
@@ -33,6 +35,41 @@ class FirestoreStub:
                                set=lambda value,**kwargs:self.documents.__setitem__(path,deepcopy(value)))
 
 
+class EventQueryStub:
+    def __init__(self, events):
+        self.events = events
+        self.filters = {}
+    def filter_by(self, **filters):
+        self.filters.update(filters)
+        return self
+    def order_by(self, *_):
+        return self
+    def all(self):
+        return [event for event in self.events
+                if all(getattr(event, key) == value for key, value in self.filters.items())]
+    def first(self):
+        return next(iter(self.all()), None)
+    def one_or_none(self):
+        return self.first()
+
+
+class EventDatabaseStub:
+    def __init__(self):
+        self.events = [SimpleNamespace(id=7, event_name="Owned event", owner_id=1),
+                       SimpleNamespace(id=8, event_name="Other event", owner_id=2)]
+    def query(self, *_):
+        return EventQueryStub(self.events)
+    def add(self, event):
+        event.id = max(item.id for item in self.events) + 1
+        self.events.append(event)
+    def commit(self):
+        pass
+    def refresh(self, _):
+        pass
+    def rollback(self):
+        pass
+
+
 class AlbumManagementTests(unittest.TestCase):
     def setUp(self):
         self.temporary=tempfile.TemporaryDirectory(); self.addCleanup(self.temporary.cleanup)
@@ -47,7 +84,16 @@ class AlbumManagementTests(unittest.TestCase):
             return self.actor
         for replacement in (patch.object(albums,"AlbumStore",return_value=self.store),patch.object(albums,"get_current_firebase_principal",side_effect=principal)):
             replacement.start(); self.addCleanup(replacement.stop)
+        overrides = app.dependency_overrides.copy()
+        app.dependency_overrides[get_current_firebase_principal] = lambda: self.actor
+        app.dependency_overrides[get_current_firebase_admin] = lambda: SimpleNamespace(id=1)
+        app.dependency_overrides[get_db] = lambda: None
+        self.addCleanup(lambda: (app.dependency_overrides.clear(), app.dependency_overrides.update(overrides)))
         self.client=TestClient(app); self.addCleanup(self.client.close)
+        customer_lookup = patch.object(albums, "existing_customer", return_value=SimpleNamespace(
+            uid="customer-uid", email="customer@example.test", display_name="Test Customer",
+            disabled=False, email_verified=True))
+        customer_lookup.start(); self.addCleanup(customer_lookup.stop)
         albums._opens.clear()
         self.fields={"title":"Test wedding album","customer_names":"Private test couple","event_name":"Test celebration","category":"wedding","source_layout":"spreads","display_mode":"auto","private":True,"allow_download":False}
 
@@ -169,9 +215,76 @@ class AlbumManagementTests(unittest.TestCase):
         self.assertEqual({str(path):path.read_bytes() for path in self.media.root.rglob("*.webp")},before)
         self.assertEqual(self.client.get(f"/api/albums/{album['id']}/pages/"+"f"*32+"/preview",headers={"Authorization":"Bearer "+response["preview_session"]}).status_code,401)
 
+    def test_customer_assignment_is_private_and_never_expires_automatically(self):
+        assigned = clean_settings({**self.fields, "customer_uid": "customer-uid", "event_id": 7})
+        self.assertEqual(assigned["event_id"], 7)
+        self.assertEqual(assigned["expires_on"], "")
+        for invalid in (
+            {**self.fields, "customer_uid": "customer-uid", "private": False},
+            {**self.fields, "customer_uid": "customer-uid", "expires_on": "2027-01-01"},
+            {**self.fields, "event_id": True},
+        ):
+            with self.assertRaises(AlbumError):
+                clean_settings(invalid)
+
+    def test_album_editor_lists_and_creates_only_admin_owned_events(self):
+        db=EventDatabaseStub(); admin=SimpleNamespace(id=1)
+        self.assertEqual(albums.album_events(admin,db),{"events":[{"event_id":7,"event_name":"Owned event"}]})
+        created=albums.create_album_event(albums.CreateAlbumEvent(event_name="New wedding"),admin,db)
+        self.assertEqual(created["event"],{"event_id":9,"event_name":"New wedding"})
+        with self.assertRaises(HTTPException) as duplicate:
+            albums.create_album_event(albums.CreateAlbumEvent(event_name="New wedding"),admin,db)
+        self.assertEqual(duplicate.exception.status_code,409)
+
+    def test_album_metadata_cannot_link_to_an_event_owned_by_another_admin(self):
+        admin=SimpleNamespace(id=1); db=EventDatabaseStub()
+        foreign=albums.SaveAlbum(**{**self.fields,"event_id":8,"revision":0})
+        with self.assertRaises(HTTPException) as denied:
+            albums.save_album(foreign,self.store,admin,db)
+        self.assertEqual(denied.exception.status_code,404)
+        owned=albums.SaveAlbum(**{**self.fields,"event_id":7,"revision":0})
+        result=albums.save_album(owned,self.store,admin,db)
+        self.assertEqual(result["album"]["settings"]["event_id"],7)
+        self.assertEqual(result["album"]["settings"]["event_name"],"Owned event")
+
+    def test_customer_picker_accepts_only_existing_active_verified_accounts(self):
+        account=SimpleNamespace(uid="customer-uid",email="customer@example.test",display_name="Customer",
+                                disabled=False,email_verified=True)
+        auth=SimpleNamespace(get_user_by_email=lambda email,app: account if email=="customer@example.test" else None)
+        with patch.object(albums,"get_firebase_auth",return_value=auth), patch.object(albums,"get_firebase_app",return_value=object()):
+            result=albums.find_album_customer("customer@example.test")
+            self.assertEqual(result["customer"],{"uid":"customer-uid","email":"customer@example.test","display_name":"Customer"})
+            account.email_verified=False
+            with self.assertRaises(HTTPException) as denied:
+                albums.find_album_customer("customer@example.test")
+        self.assertEqual(denied.exception.status_code,422)
+
+    def test_replacing_a_page_keeps_its_position_and_only_changes_the_draft(self):
+        album=self.create()
+        album=self.upload(album)["album"]
+        original_ids=[page["id"] for page in album["pages"]]
+        album=self.action(album,"publish").json()["album"]
+        response=self.client.put(
+            f"/api/firebase/albums/{album['id']}/pages/{original_ids[0]}",
+            data={"revision":album["revision"]},
+            files={"file":("replacement.jpg",jpeg(600,400),"image/jpeg")})
+        self.assertEqual(response.status_code,200,response.text)
+        updated=response.json()["album"]
+        self.assertEqual(len(updated["pages"]),len(original_ids))
+        self.assertNotEqual(updated["pages"][0]["id"],original_ids[0])
+        self.assertEqual(updated["pages"][1]["id"],original_ids[1])
+        self.assertTrue(updated["published"])
+        self.assertTrue(updated["has_changes"])
+        self.assertEqual(self.store.read(album["id"])["published"]["pages"][0]["id"],original_ids[0])
+        missing=self.client.put(
+            f"/api/firebase/albums/{album['id']}/pages/"+"f"*32,
+            data={"revision":updated["revision"]},
+            files={"file":("replacement.jpg",jpeg(),"image/jpeg")})
+        self.assertEqual(missing.status_code,404)
+
     def test_validation_expiry_rate_limits_and_preview_scope(self):
         self.sign_in()
-        for extra in ({"event_date":"2026-02-29"},{"expires_on":"9999-12-31"},{"private":"false"},{"password_action":"set","password":"short"},{"extra_secret":"do-not-echo"}):
+        for extra in ({"event_date":"2026-02-29"},{"expires_on":"9999-12-31"},{"private":"false"},{"customer_uid":"assigned-user","private":False},{"password_action":"set","password":"short"},{"extra_secret":"do-not-echo"}):
             denied=self.client.post("/api/firebase/albums/save",json={**self.fields,**extra,"revision":0})
             self.assertEqual(denied.status_code,422); self.assertNotIn("do-not-echo",denied.text)
         album=self.create(private=False); response=self.upload(album); album=response["album"]
@@ -185,6 +298,53 @@ class AlbumManagementTests(unittest.TestCase):
         self.assertEqual(denied.status_code,429); self.assertEqual(denied.headers["retry-after"],"60")
         with self.assertRaises(AlbumError): self.media.path(album["id"],"../other","preview")
         with self.assertRaises(AlbumError): self.media.path(album["id"],album["pages"][0]["id"],"original")
+
+    def test_account_assigned_private_album_supports_scoped_review_and_approval(self):
+        album=self.create(customer_uid="customer-uid")
+        album=self.upload(album)["album"]
+        album=self.action(album,"publish").json()["album"]
+        self.assertEqual(self.client.post(f"/api/albums/{album['id']}/open",json={}).status_code,401)
+
+        self.actor=FirebasePrincipal("customer-uid","demo-studio",{"email_verified":True})
+        customer_headers={"Authorization":"Bearer test-firebase-id"}
+        self.actor=FirebasePrincipal("customer-uid","demo-studio",{"email_verified":False})
+        self.assertEqual(self.client.get("/api/albums/customer",headers=customer_headers).status_code,403)
+        self.actor=FirebasePrincipal("customer-uid","demo-studio",{"email_verified":True})
+        listing=self.client.get("/api/albums/customer",headers=customer_headers)
+        self.assertEqual(listing.status_code,200)
+        self.assertEqual([entry["id"] for entry in listing.json()["albums"]],[album["id"]])
+        opened=self.client.post(f"/api/albums/{album['id']}/customer-open",headers=customer_headers)
+        self.assertEqual(opened.status_code,200,opened.text)
+        manifest=opened.json()
+        self.assertEqual(manifest["expires_in"],21600)
+        self.assertNotIn("customer_uid",manifest["album"])
+        session_headers={"Authorization":"Bearer "+manifest["session"]}
+        page=album["pages"][0]
+        self.assertEqual(self.client.get(f"/api/albums/{album['id']}/review",headers=session_headers).json()["reviews"],[])
+        comment=self.client.post(f"/api/albums/{album['id']}/review",headers=session_headers,
+                                 json={"page_id":page["id"],"kind":"correction","message":"Please adjust this spread."})
+        self.assertEqual(comment.status_code,200,comment.text)
+        self.assertEqual(self.client.post(f"/api/albums/{album['id']}/review",headers=session_headers,
+                                          json={"page_id":page["id"],"kind":"comment","message":"x","extra":"rejected"}).status_code,422)
+
+        self.actor=FirebasePrincipal("album-owner","demo-studio",{"email":"owner@example.test","email_verified":True})
+        self.sign_in()
+        reviews=self.client.get(f"/api/firebase/albums/admin/{album['id']}/review")
+        self.assertEqual(reviews.status_code,200,reviews.text)
+        review=reviews.json()["reviews"][0]
+        self.assertEqual(review["kind"],"correction")
+        self.assertEqual(self.store.list()["albums"][0]["pending_review_count"],1)
+        self.assertEqual(self.client.post(f"/api/firebase/albums/admin/{album['id']}/reviews/{review['id']}/resolve").status_code,200)
+        self.assertEqual(self.store.list()["albums"][0]["pending_review_count"],0)
+
+        self.actor=FirebasePrincipal("customer-uid","demo-studio",{"email_verified":True})
+        self.assertEqual(self.client.post(f"/api/albums/{album['id']}/approve",headers=session_headers).json()["approved"],True)
+        self.actor=FirebasePrincipal("album-owner","demo-studio",{"email":"owner@example.test","email_verified":True})
+        self.sign_in()
+        self.assertTrue(self.client.get(f"/api/firebase/albums/admin/{album['id']}/review").json()["approved"])
+        self.actor=FirebasePrincipal("other-customer","demo-studio",{"email_verified":True})
+        denied=self.client.post(f"/api/albums/{album['id']}/customer-open",headers=customer_headers)
+        self.assertEqual(denied.status_code,404)
 
 
 if __name__=="__main__":unittest.main()
