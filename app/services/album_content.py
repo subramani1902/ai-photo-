@@ -44,6 +44,8 @@ def clean_settings(value):
                 raise ValueError()
             if result[key] and date.fromisoformat(result[key]).isoformat() != result[key]:
                 raise ValueError()
+            if key == "expires_on" and result[key] and date.fromisoformat(result[key]).year > 2199:
+                raise ValueError()
         except ValueError:
             raise AlbumError("Choose a valid event or expiry date.") from None
     for key, default in (("private", True), ("allow_download", False)):
@@ -89,7 +91,7 @@ class AlbumStore:
         return self.client
 
     def authorize(self, principal):
-        if not has_website_permission(self.firestore(), principal, "website_homepage_admins", "manage_homepage"):
+        if not has_website_permission(self.firestore(), principal, "website_album_admins", "manage_albums"):
             raise AlbumError("This account cannot manage the studio albums.", 403)
 
     def reply(self, doc, **extra):
@@ -284,6 +286,9 @@ class AlbumStore:
         def action(doc):
             doc["deleted_at"] = None if restore else int(time.time())
             doc["published"] = None; doc["share_hash"] = None
+            if restore:
+                doc["draft"]["private"] = True
+                doc["draft"]["allow_download"] = False
             doc["access_version"] += 1; doc["public_sync_pending"] = True
         doc = self.mutate(album_id, revision, action, include_deleted=restore)
         try:

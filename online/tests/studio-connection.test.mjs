@@ -79,26 +79,26 @@ async function studioHarness() {
       addEventListener(type, handler) { this.handlers.set(type, handler); }, querySelector: element });
     return elements.get(selector);
   }
-  const panels = ["clients", "billing", "packages", "homepage-manager"].map(name => Object.assign(element("nav-" + name), { dataset: { panel: name } }));
+  const panels = ["clients", "billing", "packages", "homepage-manager", "album-manager"].map(name => Object.assign(element("nav-" + name), { dataset: { panel: name } }));
   element("#studio-workspace").hidden = true;
   const state = { user: null, signOuts: 0, offline: false, origin: oldOrigin, fetches: [], failFetch: false, status: 200 };
   const client = { getIdToken: async () => "test-id-token", getCurrentUser: async () => state.user,
     signOut: async () => { state.signOuts++; state.user = null; } };
   const api = await vm.runInNewContext("(async () => {" + studioCode + "\nreturn { authenticate, request }; })()", {
     document: { querySelector: element, querySelectorAll: () => panels },
-    window: { addEventListener() {}, confirm: () => true }, configuration, AbortSignal, FormData,
+    window: { addEventListener() {}, confirm: () => true }, location: { hash: "" }, configuration, AbortSignal, FormData,
     createFirebaseClient: () => client, trustedPhotoApiOrigin,
     createStudioConnection: () => ({ invalidate() {}, resolve: async (_token, options) => {
       if (state.offline) throw new Error("The studio connection is offline.");
       if (options?.refresh) state.origin = newOrigin;
       return state.origin;
     } }),
-    ...Object.fromEntries(["createClientManager", "createPackageManager", "createBillingManager", "createHomepageManager"]
+    ...Object.fromEntries(["createClientManager", "createPackageManager", "createBillingManager", "createHomepageManager", "createAlbumManager"]
       .map(name => [name, () => ({ open() {}, reset() {}, isDirty: () => false })])),
     fetch: async (url, options) => {
       state.fetches.push([url, options]);
       if (state.failFetch && url.startsWith(oldOrigin)) throw new TypeError("Network interrupted");
-      return Response.json(state.status === 200 ? { photos: true, studio: true } : { detail: "Administrator access denied." }, { status: state.status });
+      return Response.json(state.status === 200 ? { photos: true, studio: true, albums: true } : { detail: "Administrator access denied." }, { status: state.status });
     },
   });
   return { api, state, element };

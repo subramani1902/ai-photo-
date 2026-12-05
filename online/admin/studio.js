@@ -97,10 +97,10 @@ async function authenticate(action) {
     const user = await client.getCurrentUser();
     if (!user?.emailVerified) throw new Error("Verify your email address in Client account and sign in again.");
     const access = await studioRequest("/access");
-    for (const button of nav) button.hidden = ["homepage-manager", "album-manager"].includes(button.dataset.panel) ? !access.photos : !access.studio;
+    for (const button of nav) button.hidden = button.dataset.panel === "album-manager" ? !access.albums : button.dataset.panel === "homepage-manager" ? !access.photos : !access.studio;
     active = true;
     workspace.hidden = false; login.hidden = true;
-    selectPanel(access.photos && location.hash === "#albums" ? "album-manager" : access.studio ? "clients" : "homepage-manager");
+    selectPanel(access.albums && location.hash === "#albums" ? "album-manager" : access.studio ? "clients" : access.photos ? "homepage-manager" : "album-manager");
   } catch (error) {
     const user = await client.getCurrentUser().catch(() => null);
     if (user?.emailVerified && !error.code?.startsWith("auth/") && ![401, 403].includes(error.status)) {

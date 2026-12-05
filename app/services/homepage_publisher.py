@@ -22,7 +22,7 @@ PUBLIC_FILES = (
     "photo-archive.mjs", "account.html", "account.js", "account.css", "client-event-gallery.js",
     "firebase-client.js", "firebase-config.js", "build-config.mjs", "gallery.html", "gallery.js", "gallery.css",
     "favicon.svg", "favicon.webp", "camera-aperture.svg", "camera-aperture-static.svg", "sm-photography-logo.png",
-    "vercel.json", "package.json", "find-photos.html", "homepage.css", "homepage.js", "homepage-content.mjs",
+    "vercel.json", "package.json", "package-lock.json", "find-photos.html", "homepage.css", "homepage.js", "homepage-content.mjs",
     "homepage-portfolio.json", "legacy-photo-route.js", "enquiry.mjs", "admin.html", "homepage-admin.js", "homepage-admin.css",
     "studio-packages.mjs", "studio-packages.json", "admin/index.html", "admin/studio.css", "admin/studio.js",
     "admin/clients.js", "admin/packages.js", "admin/forms.js", "admin/billing.js",

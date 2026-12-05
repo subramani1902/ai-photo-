@@ -73,7 +73,7 @@ class AlbumTokens:
                     or claims.get("kind") != kind or not IDENTIFIER.fullmatch(claims.get("a", ""))):
                 raise ValueError()
             return claims
-        except (ValueError, KeyError, TypeError, UnicodeError):
+        except (ValueError, KeyError, TypeError, AttributeError, UnicodeError):
             raise AlbumError("Your album session expired. Open the album again.", 401, "SESSION_EXPIRED") from None
 
 

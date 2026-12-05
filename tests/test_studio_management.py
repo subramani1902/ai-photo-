@@ -51,7 +51,7 @@ class StudioManagementTests(unittest.TestCase):
         endpoint = "/api/studio/admin/clients/search"
         self.assertEqual(self.client.post(endpoint, json={}).status_code, 401)
         self.sign_in(photos=True)
-        self.assertEqual(self.client.get("/api/studio/access").json(), {"photos": True, "studio": False})
+        self.assertEqual(self.client.get("/api/studio/access").json(), {"photos": True, "studio": False, "albums": False})
         denied = self.client.post(endpoint, json={"search": "staff@example.test"})
         self.assertEqual(denied.status_code, 403)
         self.assertEqual(denied.headers["cache-control"], "private, no-store")

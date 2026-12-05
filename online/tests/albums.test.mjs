@@ -1,50 +1,41 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { albumDate, decodeAlbumDocument, findAlbums, loadPublicAlbums, safeAlbumLink, validateAlbumCatalogue, validateAlbumFields } from "../albums-content.mjs";
+import { readFile } from "node:fs/promises";
+import { albumDate, decodeAlbumDocument, findAlbums, loadPublicAlbums } from "../albums-content.mjs";
+import { createPageCache, fitBook, pageWindow, validateFlipbook } from "../flipbook-core.mjs";
 
-const example = { id: "a".repeat(32), title: "Wedding album", event_name: "Test celebration", category: "wedding", event_date: "2026-12-01", description: "Traditions and memories", album_url: "https://albums.example.com/view/story?mode=book#page=1", cover_url: "" };
-const documentFor = albums => ({ fields: { schema_version: { integerValue: "1" }, revision: { integerValue: "2" }, updated_at: { timestampValue: "2026-12-05T00:00:00Z" }, albums: { arrayValue: { values: albums.map(album => ({ mapValue: { fields: Object.fromEntries(Object.entries(album).map(([key, value]) => [key, { stringValue: value }])) } })) } } } });
+const example={id:"a".repeat(32),title:"Wedding album",event_name:"Test celebration",category:"wedding",event_date:"2026-12-01",description:"Traditions",has_cover:false};
+const documentFor=albums=>({fields:{schema_version:{integerValue:"2"},revision:{integerValue:"2"},updated_at:{timestampValue:"2026-12-05T00:00:00Z"},albums:{arrayValue:{values:albums.map(album=>({mapValue:{fields:Object.fromEntries(Object.entries(album).map(([key,value])=>[key,typeof value==="boolean"?{booleanValue:value}:{stringValue:value}]))}}))}}}});
 
-test("album links allow public HTTPS viewers but reject scripts, credentials and local addresses", () => {
-  assert.equal(safeAlbumLink(example.album_url), example.album_url);
-  assert.equal(safeAlbumLink("", { cover: true }), "");
-  for (const value of ["javascript:alert(1)", "http://albums.example.com", "//albums.example.com", "file:///D:/photo.jpg", "/gallery.html", "https://user:secret@albums.example.com/", "https://127.1/photo", "https://[::1]/", "https://192.168.0.1/", "https://localhost/", "https://studio.local/", "https://albums.example.com:8443/", "https://albums.example.com/%0afoo", "https://albums.example.com\\@localhost", "https://albums.example.com/%5cfoo"]) assert.throws(() => safeAlbumLink(value), value);
+test("only approved showcase metadata can be decoded; customer names, credentials and drafts are rejected",()=>{
+  assert.deepEqual(decodeAlbumDocument(documentFor([example])),[example]);
+  assert.deepEqual(decodeAlbumDocument(documentFor([])),[]);
+  for(const extra of [{customer_names:"Private couple"},{password_hash:"secret"},{share_token:"secret"},{album_url:"https://other.example"}])assert.throws(()=>decodeAlbumDocument(documentFor([{...example,...extra}])));
+  assert.throws(()=>decodeAlbumDocument(documentFor([example,example])));
+  assert.throws(()=>decodeAlbumDocument({fields:{...documentFor([]).fields,draft:{stringValue:"private"}}}));
 });
-
-test("album fields validate real calendar dates and category values", () => {
-  assert.equal(validateAlbumFields({ ...example, event_date: "2028-02-29" }).event_date, "2028-02-29");
-  for (const extra of [{ title: " " }, { event_date: "2026-02-29" }, { event_date: "0000-01-01" }, { category: "private" }, { description: "x".repeat(401) }, { cover_url: "javascript:alert(1)" }]) assert.throws(() => validateAlbumFields({ ...example, ...extra }));
-  assert.match(albumDate("2026-12-01"), /December/);
-  assert.equal(albumDate(""), "");
+test("many events can be searched in Tamil or English and sorted without mutating the collection",()=>{
+  const evening={...example,id:"b".repeat(32),title:"Evening reception",category:"reception",event_date:"2026-12-02"}, tamil={...example,id:"c".repeat(32),title:"தமிழ் திருமணம்"};
+  const source=[example,evening,tamil];assert.equal(findAlbums(source)[0].id,evening.id);assert.deepEqual(findAlbums(source,{query:"  evening ",category:"reception"}),[evening]);assert.deepEqual(findAlbums(source,{query:"தமிழ்"}),[tamil]);assert.equal(source[0],example);assert.match(albumDate(example.event_date),/December/);
 });
-
-test("public album decoding rejects draft or private metadata, duplicates and malformed data", () => {
-  assert.deepEqual(decodeAlbumDocument(documentFor([example])), [example]);
-  assert.deepEqual(decodeAlbumDocument({ fields: { schema_version: { integerValue: "1" }, albums: { arrayValue: {} } } }), []);
-  assert.throws(() => decodeAlbumDocument(documentFor([{ ...example, customer_email: "private@example.test" }])));
-  assert.throws(() => decodeAlbumDocument({ fields: { ...documentFor([]).fields, draft: { stringValue: "private" } } }));
-  assert.throws(() => validateAlbumCatalogue({ schema_version: 1, albums: [example, example] }));
-  assert.throws(() => validateAlbumCatalogue({ schema_version: 1, albums: [{ ...example, id: "../private" }] }));
-  assert.throws(() => decodeAlbumDocument({ fields: { schema_version: { integerValue: "1" } } }));
+test("the public collection uses one fresh exact-document read and surfaces access errors",async()=>{
+  let observed;await loadPublicAlbums({projectId:"demo-studio",request:async(url,options)=>{observed={url,options};return{ok:true,json:async()=>documentFor([])};}});
+  assert.ok(observed.url.endsWith("/documents/website_public/albums"));assert.equal(observed.options.cache,"no-store");assert.equal(observed.options.headers,undefined);
+  await assert.rejects(loadPublicAlbums({projectId:"demo-studio",request:async()=>({ok:false})}));
 });
-
-test("many event albums can be filtered and sorted without changing the source collection", () => {
-  const reception = { ...example, id: "b".repeat(32), category: "reception", title: "Evening reception", event_date: "2026-12-02" };
-  const tamil = { ...example, id: "c".repeat(32), title: "தமிழ் திருமணம்", category: "traditional" };
-  const source = [example, reception, tamil];
-  assert.equal(findAlbums(source)[0].id, reception.id);
-  assert.deepEqual(findAlbums(source, { query: "  evening ", category: "reception" }), [reception]);
-  assert.deepEqual(findAlbums(source, { query: "தமிழ்" }), [tamil]);
-  assert.deepEqual(findAlbums(source, { query: "no matching event" }), []);
-  assert.deepEqual(source, [example, reception, tamil]);
+test("desktop and mobile book dimensions retain page proportions and explicit layouts",()=>{
+  for(const mode of ["auto","single","double"])for(const width of [390,1280]){const fit=fitBook({width,height:600,pageWidth:5400,pageHeight:3600,mode});assert.ok(Math.abs(fit.width/fit.height-1.5)<.02);assert.equal(fit.double,mode==="double"||(mode==="auto"&&width>=740));assert.ok(fit.width*(fit.double?2:1)<=width);}
 });
-
-test("the public catalogue uses one fresh exact-document read and surfaces service errors", async () => {
-  let observed;
-  assert.deepEqual(await loadPublicAlbums({ projectId: "demo-studio", request: async (url, options) => { observed = { url, options }; return { ok: true, json: async () => documentFor([example]) }; } }), [example]);
-  assert.equal(observed.url, "https://firestore.googleapis.com/v1/projects/demo-studio/databases/(default)/documents/website_public/albums");
-  assert.equal(observed.options.cache, "no-store");
-  assert.equal(observed.options.headers, undefined);
-  await assert.rejects(loadPublicAlbums({ projectId: "demo-studio", request: async () => ({ ok: false, status: 403 }) }), /load the albums/);
-  await assert.rejects(loadPublicAlbums({ projectId: "../other-project" }));
+test("only nearby previews load; object URLs are bounded and old pages are released",async()=>{
+  const loaded=[],revoked=[];const cache=createPageCache(async(id,variant)=>{loaded.push([id,variant]);return{id};},{maximum:8,urls:{createObjectURL:blob=>"blob:"+blob.id,revokeObjectURL:url=>revoked.push(url)}});
+  const neighbourhood=pageWindow(0,500);assert.ok(neighbourhood.length<=8);for(const id of neighbourhood)await cache.get(String(id),"preview");await cache.get("0","preview");assert.equal(loaded.length,neighbourhood.length);
+  const next=new Set(pageWindow(100,500).map(String));cache.retain(next);for(const id of next)await cache.get(id,"preview");assert.ok(cache.size<=8);assert.ok(loaded.length<20);assert.ok(revoked.length>0);cache.clear();assert.equal(cache.size,0);
+});
+test("customer manifests contain scoped page IDs, valid dimensions and a short-lived album session",()=>{
+  const manifest={session:"a1.test.signature",album:{...example,display_mode:"auto",allow_download:false,pages:[{id:"b".repeat(32),width:5400,height:3600}],cover:null}};
+  assert.equal(validateFlipbook(manifest),manifest.album);assert.throws(()=>validateFlipbook({...manifest,album:{...manifest.album,pages:[{id:"../original",width:10,height:10}]}}));assert.throws(()=>validateFlipbook({...manifest,session:"firebase-id-token"}));
+});
+test("flipbook and PDF libraries are served locally with pinned versions and license notices",async()=>{
+  const manifest=JSON.parse(await readFile(new URL("../vendor/album-vendor.json",import.meta.url),"utf8"));assert.deepEqual(manifest.libraries,{"page-flip":"2.0.7","pdfjs-dist":"6.5.438"});assert.ok(manifest.files.includes("vendor/page-flip/LICENSE"));assert.ok(manifest.files.includes("vendor/pdfjs/LICENSE"));
+  const page=await readFile(new URL("../album.html",import.meta.url),"utf8");assert.match(page,/\/vendor\/page-flip\/page-flip.browser.js/);assert.doesNotMatch(page,/<iframe|unpkg|jsdelivr|fliphtml5/i);
 });

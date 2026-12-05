@@ -72,11 +72,12 @@ def studio_access(principal=Depends(get_current_firebase_principal)):
     try:
         photos = has_website_permission(client, principal, "website_homepage_admins", "manage_homepage")
         studio = has_website_permission(client, principal, STUDIO_ADMINS, STUDIO_PERMISSION)
+        albums = has_website_permission(client, principal, "website_album_admins", "manage_albums")
     except Exception:
         raise HTTPException(503, "Unable to confirm studio access.") from None
-    if not photos and not studio:
+    if not photos and not studio and not albums:
         raise StudioError("This account does not have Studio admin access.", 403)
-    return {"photos": photos, "studio": studio}
+    return {"photos": photos, "studio": studio, "albums": albums}
 
 
 @router.get("/packages", response_model=PublicPackages)
